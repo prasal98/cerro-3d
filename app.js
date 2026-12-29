@@ -150,7 +150,7 @@ function drawRoute(pts, fit = true) {
   if (fit && pts.length > 1) {
     const b = new maplibregl.LngLatBounds();
     pts.forEach(p => b.extend([p[0], p[1]]));
-    map.fitBounds(b, { padding: 60, pitch: 50 });
+    map.fitBounds(b, { padding: { top: 90, left: 80, right: 80, bottom: Math.round(innerHeight * 0.55) }, pitch: 30, maxZoom: 15 });
   }
 }
 function showStats() {
