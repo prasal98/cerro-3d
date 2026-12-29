@@ -33,3 +33,4 @@ nav button{min-width:0}
 #body button.on{background:#2e7d52}
 #send{position:fixed;top:calc(162px + env(safe-area-inset-top));right:8px;width:64px;z-index:2;font-size:20px;padding:6px 2px}
 #send small{display:block;font-size:10px}
+#finish{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(140px + env(safe-area-inset-bottom));z-index:3;background:#00a63e}

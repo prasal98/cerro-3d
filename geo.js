@@ -72,6 +72,59 @@ const Geo = {
     const v = 11 - sum % 11;
     return r.at(-1) === (v === 11 ? '0' : v === 10 ? 'K' : String(v));
   },
+  // Intercala puntos cada "step" metros (0 = no intercalar) y no pasa de "max" puntos.
+  resample(pts, step, max) {
+    const out = [];
+    pts.forEach((p, i) => {
+      if (i && step) {
+        const a = pts[i - 1], n = Math.floor(Geo.dist(a, p) / step);
+        for (let j = 1; j < n; j++) out.push([a[0] + (p[0] - a[0]) * j / n, a[1] + (p[1] - a[1]) * j / n]);
+      }
+      out.push(p);
+    });
+    if (out.length <= max) return out;
+    return Array.from({ length: max }, (_, i) => out[Math.round(i * (out.length - 1) / (max - 1))]);
+  },
+  // Une los tramos que comparten un extremo.
+  chain(segments) {
+    const rest = segments.filter(s => s.length > 1).map(s => s.slice()), out = [];
+    const same = (a, b) => a[0] === b[0] && a[1] === b[1];
+    while (rest.length) {
+      let line = rest.shift(), joined = true;
+      while (joined) {
+        joined = false;
+        for (let i = 0; i < rest.length; i++) {
+          let s = rest[i];
+          if (same(line.at(-1), s[0])) line = line.concat(s.slice(1));
+          else if (same(line.at(-1), s.at(-1))) line = line.concat(s.slice().reverse().slice(1));
+          else if (same(line[0], s.at(-1))) line = s.concat(line.slice(1));
+          else if (same(line[0], s[0])) line = s.slice().reverse().concat(line.slice(1));
+          else continue;
+          rest.splice(i, 1); joined = true; break;
+        }
+      }
+      out.push(line);
+    }
+    return out;
+  },
+  // Rutas de senderismo y senderos con nombre a partir de la respuesta de Overpass.
+  osmRoutes(elements) {
+    const groups = new Map();
+    for (const e of elements) {
+      if (e.type !== 'way' && e.type !== 'relation') continue;
+      const name = e.tags?.name || (e.type === 'relation' ? e.tags?.ref || 'Ruta sin nombre' : null);
+      if (!name) continue;
+      const ways = e.type === 'relation' ? (e.members || []).filter(m => m.type === 'way' && m.geometry) : [e];
+      const key = e.type === 'relation' ? `r${e.id}` : `w${name}`;
+      const g = groups.get(key) || { name, segments: [] };
+      ways.forEach(w => g.segments.push(w.geometry.map(p => [p.lon, p.lat])));
+      groups.set(key, g);
+    }
+    return [...groups.values()].map(g => {
+      const parts = Geo.chain(g.segments);
+      return { name: g.name, parts, km: parts.reduce((t, l) => t + l.reduce((s, p, i) => i ? s + Geo.dist(l[i - 1], p) : 0, 0), 0) / 1000 };
+    }).filter(r => r.parts.length).sort((a, b) => b.km - a.km).slice(0, 20);
+  },
   toGPX(pts, flags = []) {
     return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Cerro3D" xmlns="http://www.topografix.com/GPX/1/1">' +
       flags.map((f, i) => `<wpt lat="${f.lat}" lon="${f.lon}">${Number.isFinite(f.ele) ? `<ele>${f.ele.toFixed(1)}</ele>` : ''}<name>Bandera ${i + 1}</name></wpt>`).join('') +

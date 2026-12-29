@@ -1,5 +1,5 @@
 // Guarda la app y los mapas ya vistos para usarlos sin señal.
-const APP = ['./', 'index.html', 'style.css', 'geo.js', 'app.js', 'manifest.webmanifest', 'icon.png', 'logo.png',
+const APP = ['./', 'index.html', 'style.css', 'geo.js', 'app.js', 'cerros.js', 'manifest.webmanifest', 'icon.png', 'logo.png',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/index.min.js'];
 const TILES = /elevation-tiles-prod|opentopomap|demotiles/;
 self.addEventListener('install', e => e.waitUntil(caches.open('app').then(c => c.addAll(APP)).then(() => self.skipWaiting())));

@@ -42,6 +42,7 @@ const map = new maplibregl.Map({
       grid: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       'grid-labels': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       trails: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+      marks: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       route: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
     },
     layers: [
@@ -59,6 +60,7 @@ const map = new maplibregl.Map({
         layout: { 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': ['Noto Sans Regular'] },
         paint: { 'text-halo-color': '#fff', 'text-halo-width': 1.5 } },
       { id: 'trails', type: 'line', source: 'trails', paint: { 'line-color': '#1565c0', 'line-width': 3, 'line-dasharray': [2, 1] } },
+      { id: 'marks', type: 'line', source: 'marks', paint: { 'line-color': '#00a63e', 'line-width': 4, 'line-dasharray': [2, 1] } },
       { id: 'route', type: 'line', source: 'route', paint: { 'line-color': '#d500f9', 'line-width': 5 } }
     ],
     terrain: { source: 'dem', exaggeration: 1.3 }
@@ -104,7 +106,7 @@ $('#search').onsubmit = async e => {
     ul.replaceChildren(...list.map(r => {
       const li = document.createElement('li');
       li.textContent = r.display_name;
-      li.onclick = () => { ul.hidden = true; map.flyTo({ center: [+r.lon, +r.lat], zoom: 13, pitch: 65 }); };
+      li.onclick = () => { ul.hidden = true; fillPlan(r.display_name.split(',')[0], null, +r.lat, +r.lon); map.flyTo({ center: [+r.lon, +r.lat], zoom: 13, pitch: 65 }); };
       return li;
     }));
     ul.hidden = !list.length;
@@ -217,6 +219,10 @@ let spot = null, pin, tap = 0;
 map.on('click', e => pick(e.lngLat));
 async function pick(lngLat) {
   $('#results').hidden = true;
+  if (drawing) {
+    const ele = await heightAt(lngLat.lng, lngLat.lat).catch(() => null);
+    return addFlag({ lon: lngLat.lng, lat: lngLat.lat, ele });
+  }
   const { lng, lat } = lngLat, d = 30, dLat = d / 111320, dLon = dLat / Math.cos(lat * Math.PI / 180), mine = ++tap;
   pin ||= new maplibregl.Marker({ color: '#14211c' });
   pin.setLngLat(lngLat).addTo(map);
@@ -225,10 +231,18 @@ async function pick(lngLat) {
     if (mine !== tap) return;
     const a = Geo.slopeAspect(n, s, east, w, d);
     spot = { lon: lng, lat, ele: c };
+    const near = nearPeak(spot);
+    if (near) { fillPlan(near.name, near.ele, near.lat, near.lon); say(`${near.name} quedó en la ficha de salida.`); }
     panel(`<h3>${Math.round(c)} m de altura</h3><p>Pendiente aproximada: <b>${Math.round(a.slope)}°</b><br>
       La ladera mira hacia: <b>${a.aspect === null ? 'casi plano' : NAMES[Math.round(a.aspect / 45) % 8]}</b><br>
-      ${lat.toFixed(5)}, ${lng.toFixed(5)}</p><button data-r="weather">Clima aquí</button><button data-r="dest">Usar como destino</button><button data-r="flag">🚩 Poner bandera</button>`);
+      ${lat.toFixed(5)}, ${lng.toFixed(5)}</p><button data-r="weather">Clima aquí</button><button data-r="dest">Usar como destino</button><button data-r="flag">🚩 Poner bandera</button><button data-r="keep">⭐ Guardar cerro</button>`);
   } catch { say('No hay datos de altura para ese punto sin señal.'); }
+}
+
+function fillPlan(name, ele, lat, lon) {
+  plan.cerro = plan.auto = `${name}${ele ? ` (${Math.round(ele)} m)` : ''}`;
+  plan.punto = `${lat.toFixed(5)},${lon.toFixed(5)}`;
+  savePlan();
 }
 
 /* Pronóstico en el punto elegido (Open-Meteo) */
@@ -265,7 +279,7 @@ $('#clima').onclick = async () => {
 };
 
 /* Ficha de salida */
-const FIELDS = [['cerro', 'Cerro o destino', 'text'], ['ruta', 'Ruta', 'text'], ['lider', 'Jefe de salida', 'text'],
+const FIELDS = [['cerro', 'Cerro o destino', 'text'], ['ruta', 'Ruta', 'text'], ['lider', 'Coordinador de salida', 'text'],
   ['salida', 'Salida', 'datetime-local'], ['limite', 'Hora límite para devolverse', 'time'], ['vuelta', 'Aviso de regreso a más tardar', 'datetime-local'], ['correo', 'Correo del directorio', 'email']];
 const MEMBER = [['nombre', 'Nombre completo'], ['rut', 'RUT'], ['fono', 'Teléfono'], ['contacto', 'Contacto de emergencia (nombre y parentesco)'],
   ['fonoe', 'Teléfono de emergencia'], ['sangre', 'Grupo sanguíneo'], ['salud', 'Enfermedades y alergias'], ['meds', 'Medicamentos'], ['prevision', 'Previsión o seguro']];
@@ -338,10 +352,7 @@ const actions = {
     if (recording) { track = []; localStorage.track = '[]'; startGPS(); say('Grabando. Deja la pantalla encendida y la app abierta.'); }
     else showStats();
   },
-  routes() {
-    panel(`<h3>Rutas</h3><button data-r="open">Abrir GPX</button><button data-r="trails">Senderos de la zona</button>
-      <button data-r="stats">Ver perfil</button><button data-r="save">Guardar GPX</button><button data-r="last">Última grabación</button><button data-r="noflags">Borrar banderas</button>`);
-  },
+  routes: () => showMine(),
   plan: showPlan,
   sos() {
     const here = me ? `${me.latitude.toFixed(5)}, ${me.longitude.toFixed(5)}` : null;
@@ -359,15 +370,19 @@ document.querySelector('nav').onclick = e => { const a = e.target.dataset.a; if 
 $('#body').onclick = e => {
   const r = e.target.dataset.r;
   if (r === 'weather') weather();
+  if (r === 'keep') saveCerro(spot);
+  if (r === 'draw') setDrawing(true);
+  if (r === 'flags') flagRoute();
   if (r === 'flag') addFlag(spot);
   if (r === 'noflags' && confirm('¿Borrar todas las banderas?')) { flags = []; saveFlags(); say('Banderas borradas.'); }
   if (r === 'dest') {
     plan.punto = `${spot.lat.toFixed(5)},${spot.lon.toFixed(5)}`;
-    // Si hay una cumbre conocida a menos de 400 m, anota su nombre.
-    const near = peaks.map(p => ({ p, d: Geo.dist([spot.lon, spot.lat], [p.lon, p.lat]) })).filter(x => x.d < 400).sort((a, b) => a.d - b.d)[0]?.p;
-    if (near) plan.cerro = plan.auto = `${near.name}${near.ele ? ` (${Math.round(near.ele)} m)` : ''}`;
+    const near = nearPeak(spot);
+    if (near) fillPlan(near.name, near.ele, spot.lat, spot.lon);
     else if (plan.cerro === plan.auto) plan.cerro = plan.auto = '';
-    savePlan(); showPlan();
+    savePlan();
+    saveCerro(spot, plan.cerro || undefined);
+    showPlan();
   }
   if (r === 'member') showMember(plan.members?.length || 0);
   if (r === 'mail') {
@@ -459,6 +474,7 @@ let flags = [], flagMarkers = [];
 try { flags = JSON.parse(localStorage.flags || '[]'); } catch {}
 const saveFlags = () => { localStorage.flags = JSON.stringify(flags); drawFlags(); };
 function drawFlags() {
+  drawMarks();
   flagMarkers.forEach(m => m.remove());
   flagMarkers = flags.map((f, i) => {
     const el = document.createElement('div');
