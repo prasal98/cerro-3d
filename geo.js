@@ -63,6 +63,15 @@ const Geo = {
     const t = Math.round(Math.abs(v) * 3600);
     return `${Math.floor(t / 3600)}°${String(Math.floor(t / 60) % 60).padStart(2, '0')}'${String(t % 60).padStart(2, '0')}"${v < 0 ? neg : pos}`;
   },
+  // Dígito verificador del RUT (módulo 11).
+  rutOk(rut) {
+    const r = String(rut).replace(/[.\s-]/g, '').toUpperCase();
+    if (!/^\d{6,8}[\dK]$/.test(r)) return false;
+    let sum = 0, f = 2;
+    for (let i = r.length - 2; i >= 0; i--) { sum += r[i] * f; f = f === 7 ? 2 : f + 1; }
+    const v = 11 - sum % 11;
+    return r.at(-1) === (v === 11 ? '0' : v === 10 ? 'K' : String(v));
+  },
   toGPX(pts, flags = []) {
     return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Cerro3D" xmlns="http://www.topografix.com/GPX/1/1">' +
       flags.map((f, i) => `<wpt lat="${f.lat}" lon="${f.lon}">${Number.isFinite(f.ele) ? `<ele>${f.ele.toFixed(1)}</ele>` : ''}<name>Bandera ${i + 1}</name></wpt>`).join('') +

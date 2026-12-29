@@ -264,22 +264,57 @@ $('#clima').onclick = async () => {
 };
 
 /* Ficha de salida */
-const FIELDS = [['cerro', 'Cerro o destino', 'text'], ['ruta', 'Ruta', 'text'], ['gente', 'Integrantes', 'text'],
-  ['salida', 'Salida', 'datetime-local'], ['limite', 'Hora límite para devolverse', 'time'], ['vuelta', 'Aviso de regreso a más tardar', 'datetime-local']];
+const FIELDS = [['cerro', 'Cerro o destino', 'text'], ['ruta', 'Ruta', 'text'], ['lider', 'Jefe de salida', 'text'],
+  ['salida', 'Salida', 'datetime-local'], ['limite', 'Hora límite para devolverse', 'time'], ['vuelta', 'Aviso de regreso a más tardar', 'datetime-local'], ['correo', 'Correo del directorio', 'email']];
+const MEMBER = [['nombre', 'Nombre completo'], ['rut', 'RUT'], ['fono', 'Teléfono'], ['contacto', 'Contacto de emergencia (nombre y parentesco)'],
+  ['fonoe', 'Teléfono de emergencia'], ['sangre', 'Grupo sanguíneo'], ['salud', 'Enfermedades y alergias'], ['meds', 'Medicamentos'], ['prevision', 'Previsión o seguro']];
 let plan = {};
 try { plan = JSON.parse(localStorage.plan || '{}'); } catch {}
 const savePlan = () => localStorage.plan = JSON.stringify(plan);
 function planText() {
   const when = v => v ? v.replace(/(\d+)-(\d+)-(\d+)T/, '$3-$2-$1 ') : '';
-  const lines = FIELDS.filter(f => plan[f[0]]).map(([k, label, type]) => `${label}: ${type === 'datetime-local' ? when(plan[k]) : plan[k]}`);
+  const lines = FIELDS.filter(f => f[0] !== 'correo' && plan[f[0]]).map(([k, label, type]) => `${label}: ${type === 'datetime-local' ? when(plan[k]) : plan[k]}`);
   if (plan.punto) lines.push(`Destino en el mapa: https://maps.google.com/?q=${plan.punto}`);
+  const members = plan.members || [];
+  if (members.length) lines.push('', `INTEGRANTES (${members.length})`);
+  members.forEach((m, i) => lines.push('', `${i + 1}. ${m.nombre}`, ...MEMBER.slice(1).filter(f => m[f[0]]).map(([k, label]) => `${label.split(' (')[0]}: ${m[k]}`)));
+  if (members.length) lines.push('', 'Datos personales y de salud: usar solo para emergencias de esta salida y borrar después.');
   return ['FICHA DE SALIDA', ...lines, plan.vuelta ? 'Si a esa hora no he avisado, llama al 136 (Socorro Andino).' : 'Emergencia en montaña: 136 (Socorro Andino).'].join('\n');
 }
 function showPlan() {
   panel('<h3>Ficha de salida</h3>' + FIELDS.map(([k, label, type]) => `<label>${label}<br><input data-f="${k}" type="${type}"></label>`).join('') +
     (plan.punto ? `<p>Destino marcado: ${plan.punto}</p>` : '<p>Para marcar el destino, toca el mapa y elige «Usar como destino».</p>') +
-    '<button data-r="whatsapp">Enviar por WhatsApp</button><button data-r="share">Compartir de otra forma</button>');
+    '<h4 id="count"></h4><div id="members"></div><button data-r="member">+ Agregar integrante</button><h4>Enviar ficha</h4>' +
+    '<button data-r="whatsapp">Enviar por WhatsApp</button><button data-r="mail">Enviar al directorio</button><button data-r="share">Compartir de otra forma</button>');
   document.querySelectorAll('[data-f]').forEach(i => i.value = plan[i.dataset.f] || '');
+  const members = plan.members || [];
+  $('#count').textContent = `Integrantes: ${members.length}`;
+  $('#members').replaceChildren(...members.map((m, i) => {
+    const b = document.createElement('button');
+    b.textContent = `✎ ${m.nombre}`;
+    b.onclick = () => showMember(i);
+    return b;
+  }));
+}
+function showMember(i) {
+  const old = plan.members?.[i];
+  panel(`<h3>${old ? 'Editar' : 'Nuevo'} integrante</h3>` + MEMBER.map(([k, label]) => `<label>${label}<br><input data-m="${k}" autocomplete="off"></label>`).join('') +
+    '<label><input type="checkbox" id="ok"> La persona autoriza guardar y compartir estos datos, incluidos los de salud, para emergencias de la salida</label>' +
+    '<button id="savem">Guardar</button><button id="back">Volver</button>' + (old ? '<button id="delm">Quitar</button>' : ''));
+  const inputs = [...document.querySelectorAll('[data-m]')];
+  if (old) { inputs.forEach(x => x.value = old[x.dataset.m] || ''); $('#ok').checked = true; }
+  $('#panel').scrollTop = 0;
+  $('#back').onclick = showPlan;
+  if (old) $('#delm').onclick = () => { if (confirm('¿Quitar a esta persona?')) { plan.members.splice(i, 1); savePlan(); showPlan(); } };
+  $('#savem').onclick = () => {
+    const m = Object.fromEntries(inputs.map(x => [x.dataset.m, x.value.trim()]));
+    if (!m.nombre) return say('Falta el nombre.');
+    if (!$('#ok').checked) return say('Falta la autorización de la persona.');
+    if (m.rut && !Geo.rutOk(m.rut) && !confirm('El RUT no parece válido. ¿Guardar igual?')) return;
+    plan.members ||= [];
+    old ? plan.members[i] = m : plan.members.push(m);
+    savePlan(); showPlan();
+  };
 }
 $('#body').oninput = e => { const k = e.target.dataset.f; if (k) { plan[k] = e.target.value; savePlan(); } };
 
@@ -326,6 +361,11 @@ $('#body').onclick = e => {
   if (r === 'flag') addFlag(spot);
   if (r === 'noflags' && confirm('¿Borrar todas las banderas?')) { flags = []; saveFlags(); say('Banderas borradas.'); }
   if (r === 'dest') { plan.punto = `${spot.lat.toFixed(5)},${spot.lon.toFixed(5)}`; savePlan(); showPlan(); }
+  if (r === 'member') showMember(plan.members?.length || 0);
+  if (r === 'mail') {
+    if (!plan.correo) return say('Escribe arriba el correo del directorio.');
+    location.href = `mailto:${encodeURIComponent(plan.correo).replace('%40', '@')}?subject=${encodeURIComponent('Ficha de salida: ' + (plan.cerro || 'sin destino'))}&body=${encodeURIComponent(planText().replace(/\n/g, '\r\n'))}`;
+  }
   if (r === 'whatsapp') location.href = 'https://wa.me/?text=' + encodeURIComponent(planText());
   if (r === 'share') {
     if (navigator.share) navigator.share({ text: planText() }).catch(() => {});
