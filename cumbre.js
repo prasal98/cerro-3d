@@ -27,7 +27,7 @@ function summitPanel() {
   const ready = route.length > 1;
   panel(`<img src="logo.png" alt="" style="width:120px"><h3>Cumbre</h3>` +
     (ready ? '<p>Cuando llegues arriba, desbloquéala y pon el banderín del club.</p><button id="register">🏔 Desbloquear cumbre</button>'
-      : '<p>Primero elige o crea una ruta: ahí aparece «Desbloquear cumbre».</p>') + '<button id="mine">Mis cumbres</button>');
+      : '<p>Primero elige o crea una ruta: ahí aparece «Desbloquear cumbre».</p>') + '<button id="mine">Registro de cumbres</button>');
   if (ready) $('#register').onclick = () => summitForm(chosenSummit());
   $('#mine').onclick = listSummits;
 }
@@ -38,7 +38,7 @@ function summitForm(peak) {
   const today = local.slice(0, 10), hour = local.slice(11, 16);
   panel(`<h3>Banderín de cumbre</h3><label>Cumbre<br><input id="cpeak"></label><label>Tu nombre<br><input id="cname"></label>
     <label>Fecha<br><input type="date" id="cdate"></label><label>Hora de cumbre<br><input type="time" id="chour"></label><label>Relato breve<br><textarea id="cstory" rows="4" maxlength="600"></textarea></label>
-    <label>Foto de cumbre (si quieres)<br><input type="file" id="cphoto" accept="image/*"></label><button id="csave">Guardar en mi registro</button>`);
+    <label>Foto de cumbre (si quieres)<br><input type="file" id="cphoto" accept="image/*"></label><button id="csave">Guardar mi registro</button>`);
   $('#panel').scrollTop = 0;
   $('#cpeak').value = peak.name;
   $('#cname').value = localStorage.socio || '';
@@ -106,12 +106,12 @@ async function showSummit(e) {
     Object.assign(document.createElement('a'), { href: img.src, download: file.name }).click();
     say('Imagen descargada. Adjúntala en WhatsApp o en el correo.');
   };
-  const send = button('Enviar al club (WhatsApp o correo)', () => {
+  const send = button('Enviar al directorio del club', () => {
     navigator.clipboard?.writeText(plan.correo ? plan.correo : text).catch(() => {});
     if (!navigator.canShare?.({ files: [file] })) return download();
     navigator.share({ files: [file], title: `Cumbre ${e.peak}`, text }).catch(err => { if (err.name !== 'AbortError') download(); });
   });
-  const mail = Object.assign(document.createElement('label'), { textContent: 'Correo del club (queda copiado al enviar)' });
+  const mail = Object.assign(document.createElement('label'), { textContent: 'Correo del directorio (queda copiado al enviar)' });
   const input = Object.assign(document.createElement('input'), { type: 'email', value: plan.correo || '' });
   input.oninput = () => { plan.correo = input.value; savePlan(); };
   mail.append(document.createElement('br'), input);
@@ -121,10 +121,14 @@ async function showSummit(e) {
     await loadSummits();
     listSummits();
   });
-  $('#card')?.append(img, story, mail, send, button('Descargar imagen', download), button('Mis cumbres', listSummits), del);
+  const byMail = button('Correo al directorio (solo texto)', () => {
+    if (!plan.correo) return say('Escribe el correo del directorio.');
+    location.href = `mailto:${encodeURIComponent(plan.correo).replace('%40', '@')}?subject=${encodeURIComponent('Registro de cumbre: ' + e.peak)}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}`;
+  });
+  $('#card')?.append(img, story, mail, send, byMail, button('Descargar imagen', download), button('Registro de cumbres', listSummits), del);
 }
 function listSummits() {
-  panel('<h3>Mis cumbres</h3><div id="list"></div>');
+  panel('<h3>Registro de cumbres</h3><div id="list"></div>');
   if (!summits.length) $('#list').textContent = 'Todavía no hay cumbres registradas.';
   summits.slice().sort((a, b) => b.date.localeCompare(a.date)).forEach(e =>
     $('#list').append(button(`${e.peak} · ${longDate(e.date)} · ${e.name}`, () => showSummit(e))));
@@ -141,3 +145,26 @@ async function loadSummits() {
   });
 }
 loadSummits();
+
+/* Banderín del club en la cumbre de la ruta elegida: tocarlo abre el registro */
+let goal = null;
+window.routeFlag = pts => {
+  goal?.remove();
+  goal = null;
+  if (pts.length < 2) return;
+  // El punto más alto del trazado; si hay una cumbre con nombre al lado, se usa su posición.
+  const top = pts.reduce((a, p) => (p[2] || 0) > (a[2] || 0) ? p : a, pts.at(-1));
+  const peak = nearPeak({ lon: top[0], lat: top[1] });
+  const at = peak || { name: plan.cerro || '', ele: top[2] || null, lon: top[0], lat: top[1] };
+  const el = Object.assign(document.createElement('div'), { className: 'pennant goal' });
+  el.append(Object.assign(new Image(), { src: 'logo.png', alt: 'Banderín del club: registrar cumbre' }));
+  el.onclick = ev => {
+    ev.stopPropagation();
+    panel('<img src="logo.png" alt="" style="width:120px"><h3 id="gname"></h3><p>Cuando llegues arriba, pon tu banderín.</p><button id="register">🏔 Desbloquear cumbre</button><button id="mine">Registro de cumbres</button>');
+    $('#gname').textContent = at.name || 'Cumbre';
+    $('#register').onclick = () => summitForm(at);
+    $('#mine').onclick = listSummits;
+  };
+  goal = new maplibregl.Marker({ element: el, anchor: 'bottom-left' }).setLngLat([at.lon, at.lat]).addTo(map);
+};
+window.routeFlag(route);

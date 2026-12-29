@@ -162,6 +162,7 @@ let route = [];
 function drawRoute(pts, fit = true) {
   route = pts;
   localStorage.route = JSON.stringify(pts);
+  if (!recording) window.routeFlag?.(pts);
   map.getSource('route')?.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.map(p => [p[0], p[1]]) } });
   if (fit && pts.length > 1) {
     const b = new maplibregl.LngLatBounds();
