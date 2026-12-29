@@ -23,3 +23,8 @@ nav button{min-width:0}
 #clima{position:fixed;top:calc(88px + env(safe-area-inset-top));left:8px;width:64px;z-index:2;font-size:22px;padding:6px}
 #clima small{display:block;font-size:11px}
 #logo{position:fixed;top:calc(154px + env(safe-area-inset-top));left:8px;width:64px;border-radius:10px;z-index:1;pointer-events:none}
+#flag{position:fixed;top:calc(88px + env(safe-area-inset-top));right:8px;width:64px;z-index:2;font-size:22px;padding:6px}
+#flag small{display:block;font-size:11px}
+#coords{position:fixed;left:8px;bottom:calc(108px + env(safe-area-inset-bottom));z-index:2;background:#fffd;border-radius:8px;padding:4px 8px;font-size:12px;white-space:pre}
+.peak{background:#fff;border:1px solid #14211c;border-radius:6px;padding:2px 6px;font:600 13px system-ui,sans-serif;white-space:nowrap;pointer-events:none}
+.flag{font:700 16px system-ui,sans-serif;text-shadow:0 0 3px #fff,0 0 3px #fff;cursor:pointer}

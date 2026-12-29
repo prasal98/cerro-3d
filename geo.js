@@ -58,8 +58,15 @@ const Geo = {
         iso0min: lo(v('freezing_level_height')), iso0max: hi(v('freezing_level_height')) };
     });
   },
-  toGPX(pts) {
-    return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Cerro3D" xmlns="http://www.topografix.com/GPX/1/1"><trk><trkseg>' +
+  // Grados, minutos y segundos: paralelo (latitud) y meridiano (longitud).
+  dms(v, pos, neg) {
+    const t = Math.round(Math.abs(v) * 3600);
+    return `${Math.floor(t / 3600)}°${String(Math.floor(t / 60) % 60).padStart(2, '0')}'${String(t % 60).padStart(2, '0')}"${v < 0 ? neg : pos}`;
+  },
+  toGPX(pts, flags = []) {
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Cerro3D" xmlns="http://www.topografix.com/GPX/1/1">' +
+      flags.map((f, i) => `<wpt lat="${f.lat}" lon="${f.lon}">${Number.isFinite(f.ele) ? `<ele>${f.ele.toFixed(1)}</ele>` : ''}<name>Bandera ${i + 1}</name></wpt>`).join('') +
+      '<trk><trkseg>' +
       pts.map(p => `<trkpt lat="${p[1]}" lon="${p[0]}">${Number.isFinite(p[2]) ? `<ele>${p[2].toFixed(1)}</ele>` : ''}</trkpt>`).join('') +
       '</trkseg></trk></gpx>';
   }

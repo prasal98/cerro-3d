@@ -39,6 +39,8 @@ const map = new maplibregl.Map({
       contours: { type: 'vector', maxzoom: 15, tiles: [demSource.contourProtocolUrl({
         thresholds: { 9: [500, 1000], 11: [200, 1000], 12: [100, 500], 14: [50, 200], 15: [20, 100] },
         elevationKey: 'ele', levelKey: 'level', contourLayer: 'c' })] },
+      grid: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+      'grid-labels': { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       trails: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
       route: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
     },
@@ -51,6 +53,10 @@ const map = new maplibregl.Map({
         paint: { 'line-color': '#7a4f2a', 'line-width': ['match', ['get', 'level'], 1, 1.4, 0.5] } },
       { id: 'contour-labels', type: 'symbol', source: 'contours', 'source-layer': 'c', filter: ['>', ['get', 'level'], 0],
         layout: { 'symbol-placement': 'line', 'text-field': ['concat', ['to-string', ['get', 'ele']], ' m'], 'text-size': 11, 'text-font': ['Noto Sans Regular'] },
+        paint: { 'text-halo-color': '#fff', 'text-halo-width': 1.5 } },
+      { id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': '#14211c', 'line-width': 1, 'line-opacity': 0.55 } },
+      { id: 'grid-labels', type: 'symbol', source: 'grid-labels',
+        layout: { 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': ['Noto Sans Regular'] },
         paint: { 'text-halo-color': '#fff', 'text-halo-width': 1.5 } },
       { id: 'trails', type: 'line', source: 'trails', paint: { 'line-color': '#1565c0', 'line-width': 3, 'line-dasharray': [2, 1] } },
       { id: 'route', type: 'line', source: 'route', paint: { 'line-color': '#d500f9', 'line-width': 5 } }
@@ -115,6 +121,7 @@ function startGPS() {
   watch = navigator.geolocation.watchPosition(p => {
     const c = p.coords, first = !me;
     me = c;
+    showCoords();
     marker ||= new maplibregl.Marker({ color: '#e5484d' });
     marker.setLngLat([c.longitude, c.latitude]).addTo(map);
     if (first) map.flyTo({ center: [c.longitude, c.latitude], zoom: 14 });
@@ -169,9 +176,9 @@ $('#file').onchange = async e => {
   drawRoute(pts); showStats();
 };
 function exportGPX() {
-  if (route.length < 2) return say('No hay ruta que guardar.');
+  if (route.length < 2 && !flags.length) return say('No hay ruta ni banderas que guardar.');
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([Geo.toGPX(route)], { type: 'application/gpx+xml' }));
+  a.href = URL.createObjectURL(new Blob([Geo.toGPX(route, flags)], { type: 'application/gpx+xml' }));
   a.download = `ruta-${new Date().toISOString().slice(0, 10)}.gpx`;
   a.click();
 }
@@ -219,7 +226,7 @@ map.on('click', async e => {
     spot = { lon: lng, lat, ele: c };
     panel(`<h3>${Math.round(c)} m de altura</h3><p>Pendiente aproximada: <b>${Math.round(a.slope)}°</b><br>
       La ladera mira hacia: <b>${a.aspect === null ? 'casi plano' : NAMES[Math.round(a.aspect / 45) % 8]}</b><br>
-      ${lat.toFixed(5)}, ${lng.toFixed(5)}</p><button data-r="weather">Clima aquí</button><button data-r="dest">Usar como destino</button>`);
+      ${lat.toFixed(5)}, ${lng.toFixed(5)}</p><button data-r="weather">Clima aquí</button><button data-r="dest">Usar como destino</button><button data-r="flag">🚩 Poner bandera</button>`);
   } catch { say('No hay datos de altura para ese punto sin señal.'); }
 });
 
@@ -277,11 +284,11 @@ function showPlan() {
 $('#body').oninput = e => { const k = e.target.dataset.f; if (k) { plan[k] = e.target.value; savePlan(); } };
 
 /* Paneles */
-const LAYERS = { topo: ['Mapa topográfico', ['topo']], contours: ['Curvas de nivel', ['contours', 'contour-labels']], slope: ['Pendientes', ['slope']] };
+const LAYERS = { names: ['Nombres de cerros', []], grid: ['Paralelos y meridianos', ['grid', 'grid-labels']], topo: ['Mapa topográfico', ['topo']], contours: ['Curvas de nivel', ['contours', 'contour-labels']], slope: ['Pendientes', ['slope']] };
 const actions = {
   layers() {
     panel('<h3>Capas</h3>' + Object.entries(LAYERS).map(([k, [name, ids]]) =>
-      `<label><input type="checkbox" data-l="${k}" ${map.getLayoutProperty(ids[0], 'visibility') !== 'none' ? 'checked' : ''}> ${name}</label>`).join('') +
+      `<label><input type="checkbox" data-l="${k}" ${(ids.length ? map.getLayoutProperty(ids[0], 'visibility') !== 'none' : showNames) ? 'checked' : ''}> ${name}</label>`).join('') +
       '<p class="key">Pendiente:<i style="background:#f5d232"></i>25-30°<i style="background:#f0821e"></i>30-35°<i style="background:#d72828"></i>35-45°<i style="background:#781ea0"></i>45° o más</p><p>Los colores salen de un modelo de elevación aproximado: no muestran escalones cortos, grietas ni el estado de la nieve.</p><h4>Cómo leer las curvas de nivel</h4><ul><li>Cada línea une puntos de igual altura. Las gruesas son las principales.</li><li>Líneas juntas: pendiente fuerte. Separadas: terreno suave.</li><li>Anillos cerrados uno dentro de otro: normalmente una cumbre.</li><li>Forma de V que apunta hacia arriba: quebrada. Que apunta hacia abajo: filo o lomo.</li><li>Un paso entre dos cumbres es un portezuelo.</li><li>La distancia en altura entre líneas cambia con el acercamiento.</li></ul>');
   },
   gps() {
@@ -297,7 +304,7 @@ const actions = {
   },
   routes() {
     panel(`<h3>Rutas</h3><button data-r="open">Abrir GPX</button><button data-r="trails">Senderos de la zona</button>
-      <button data-r="stats">Ver perfil</button><button data-r="save">Guardar GPX</button><button data-r="last">Última grabación</button>`);
+      <button data-r="stats">Ver perfil</button><button data-r="save">Guardar GPX</button><button data-r="last">Última grabación</button><button data-r="noflags">Borrar banderas</button>`);
   },
   plan: showPlan,
   sos() {
@@ -316,6 +323,8 @@ document.querySelector('nav').onclick = e => { const a = e.target.dataset.a; if 
 $('#body').onclick = e => {
   const r = e.target.dataset.r;
   if (r === 'weather') weather();
+  if (r === 'flag') addFlag(spot);
+  if (r === 'noflags' && confirm('¿Borrar todas las banderas?')) { flags = []; saveFlags(); say('Banderas borradas.'); }
   if (r === 'dest') { plan.punto = `${spot.lat.toFixed(5)},${spot.lon.toFixed(5)}`; savePlan(); showPlan(); }
   if (r === 'whatsapp') location.href = 'https://wa.me/?text=' + encodeURIComponent(planText());
   if (r === 'share') {
@@ -330,7 +339,100 @@ $('#body').onclick = e => {
 };
 $('#body').onchange = e => {
   const l = e.target.dataset.l;
-  if (l) LAYERS[l][1].forEach(id => map.setLayoutProperty(id, 'visibility', e.target.checked ? 'visible' : 'none'));
+  if (l === 'names') { showNames = e.target.checked; drawPeaks(); if (showNames) loadPeaks(); }
+  else if (l) LAYERS[l][1].forEach(id => map.setLayoutProperty(id, 'visibility', e.target.checked ? 'visible' : 'none'));
+};
+
+/* Coordenadas: tu posición si hay GPS; si no, el centro del mapa */
+function showCoords() {
+  const c = map.getCenter(), lat = me ? me.latitude : c.lat, lon = me ? me.longitude : c.lng;
+  $('#coords').textContent = `${me ? 'Tú' : 'Centro'}: ${Geo.dms(lat, 'N', 'S')}  ${Geo.dms(lon, 'E', 'O')}` +
+    (me && me.altitude != null ? ` · ${Math.round(me.altitude)} m` : '');
+}
+map.on('move', showCoords);
+showCoords();
+
+/* Grilla de paralelos y meridianos */
+function drawGrid() {
+  const z = map.getZoom(), step = z >= 13 ? 1 : z >= 11 ? 5 : z >= 9 ? 15 : 60; // minutos
+  const c = map.getCenter(), lines = [], labels = [], k = 60 / step;
+  const x0 = Math.round(c.lng * k), y0 = Math.round(c.lat * k), n = 12;
+  const feature = (type, coordinates, name) => ({ type: 'Feature', properties: { name }, geometry: { type, coordinates } });
+  for (let i = -n; i <= n; i++) {
+    const x = (x0 + i) / k, y = (y0 + i) / k;
+    lines.push(feature('LineString', [[x, (y0 - n) / k], [x, (y0 + n) / k]]), feature('LineString', [[(x0 - n) / k, y], [(x0 + n) / k, y]]));
+    labels.push(feature('Point', [x, (y0 + 0.5) / k], Geo.dms(x, 'E', 'O')), feature('Point', [(x0 + 0.5) / k, y], Geo.dms(y, 'N', 'S')));
+  }
+  map.getSource('grid')?.setData({ type: 'FeatureCollection', features: lines });
+  map.getSource('grid-labels')?.setData({ type: 'FeatureCollection', features: labels });
+}
+
+/* Nombres de cumbres (OpenStreetMap), como etiquetas que siempre miran de frente */
+let showNames = true, peaks = [], peakMarkers = [], peakBox = null, loading = false;
+try { peaks = JSON.parse(localStorage.peaks || '[]'); } catch {}
+function drawPeaks() {
+  peakMarkers.forEach(m => m.remove());
+  peakMarkers = [];
+  if (!showNames || map.getZoom() < 10) return;
+  const b = map.getBounds();
+  peakMarkers = peaks.filter(p => b.contains([p.lon, p.lat])).sort((a, c) => (c.ele || 0) - (a.ele || 0)).slice(0, 25).map(p => {
+    const el = document.createElement('div');
+    el.className = 'peak';
+    el.textContent = `▲ ${p.name}${p.ele ? ` ${Math.round(p.ele)} m` : ''}`;
+    return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lon, p.lat]).addTo(map);
+  });
+}
+async function loadPeaks() {
+  const c = map.getCenter();
+  if (!showNames || loading || map.getZoom() < 10) return;
+  if (peakBox && Math.abs(c.lat - peakBox[0]) < 0.08 && Math.abs(c.lng - peakBox[1]) < 0.08) return;
+  loading = true;
+  try {
+    const box = [c.lat - 0.15, c.lng - 0.15, c.lat + 0.15, c.lng + 0.15];
+    const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST',
+      body: new URLSearchParams({ data: `[out:json][timeout:25];node["natural"~"^(peak|volcano)$"]["name"](${box});out;` }) });
+    if (!res.ok) throw 0;
+    const found = (await res.json()).elements.map(e => ({ lat: e.lat, lon: e.lon, name: e.tags.name, ele: parseFloat(e.tags.ele) || null }));
+    const all = new Map([...peaks, ...found].map(p => [`${p.lat},${p.lon}`, p]));
+    peaks = [...all.values()].slice(-600);
+    localStorage.peaks = JSON.stringify(peaks);
+    peakBox = [c.lat, c.lng];
+    drawPeaks();
+  } catch {} // sin señal quedan los nombres ya guardados
+  loading = false;
+}
+map.on('moveend', () => { drawGrid(); drawPeaks(); loadPeaks(); });
+map.on('load', () => { drawGrid(); drawPeaks(); loadPeaks(); drawFlags(); });
+
+/* Banderas para marcar por dónde vas */
+let flags = [], flagMarkers = [];
+try { flags = JSON.parse(localStorage.flags || '[]'); } catch {}
+const saveFlags = () => { localStorage.flags = JSON.stringify(flags); drawFlags(); };
+function drawFlags() {
+  flagMarkers.forEach(m => m.remove());
+  flagMarkers = flags.map((f, i) => {
+    const el = document.createElement('div');
+    el.className = 'flag';
+    el.textContent = `🚩${i + 1}`;
+    el.onclick = e => {
+      e.stopPropagation();
+      const far = me ? Geo.dist([me.longitude, me.latitude], [f.lon, f.lat]) : null;
+      panel(`<h3>Bandera ${i + 1}</h3><p>${new Date(f.time).toLocaleString('es-CL')}<br>
+        ${Geo.dms(f.lat, 'N', 'S')} ${Geo.dms(f.lon, 'E', 'O')}<br>${Number.isFinite(f.ele) ? Math.round(f.ele) + ' m de altura<br>' : ''}
+        ${far === null ? '' : `A ${far < 1000 ? Math.round(far) + ' m' : (far / 1000).toFixed(1) + ' km'} de ti en línea recta`}</p><button id="delflag">Borrar esta bandera</button>`);
+      $('#delflag').onclick = () => { flags.splice(i, 1); saveFlags(); $('#panel').hidden = true; };
+    };
+    return new maplibregl.Marker({ element: el, anchor: 'bottom-left' }).setLngLat([f.lon, f.lat]).addTo(map);
+  });
+}
+function addFlag(p) {
+  flags.push({ lon: p.lon, lat: p.lat, ele: p.ele ?? null, time: Date.now() });
+  saveFlags();
+  say(`Bandera ${flags.length} puesta.`);
+}
+$('#flag').onclick = () => {
+  if (!me) { startGPS(); return say('Buscando tu posición. Cuando aparezca, toca de nuevo. También puedes tocar el mapa y elegir «Poner bandera».'); }
+  addFlag({ lon: me.longitude, lat: me.latitude, ele: me.altitude });
 };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
