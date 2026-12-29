@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
-const demSource = new mlcontour.DemSource({ url: DEM, encoding: 'terrarium', maxzoom: 14, worker: true });
+const demSource = new mlcontour.DemSource({ url: DEM, encoding: 'terrarium', maxzoom: 14, worker: false }); // así las descargas pasan por la copia guardada
 demSource.setupMaplibre(maplibregl);
 
 // Capa de pendientes calculada en el teléfono a partir de la elevación.
@@ -154,6 +154,7 @@ function startGPS() {
 let route = [];
 function drawRoute(pts, fit = true) {
   route = pts;
+  localStorage.route = JSON.stringify(pts);
   map.getSource('route')?.setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: pts.map(p => [p[0], p[1]]) } });
   if (fit && pts.length > 1) {
     const b = new maplibregl.LngLatBounds();
@@ -203,8 +204,10 @@ async function loadTrails() {
       body: new URLSearchParams({ data: `[out:json][timeout:25];way["highway"~"^(path|footway|track)$"](${box});out geom;` }) });
     if (!res.ok) throw 0;
     const ways = (await res.json()).elements;
-    map.getSource('trails').setData({ type: 'FeatureCollection', features: ways.map(w => ({ type: 'Feature', properties: {},
-      geometry: { type: 'LineString', coordinates: w.geometry.map(p => [p.lon, p.lat]) } })) });
+    const trails = { type: 'FeatureCollection', features: ways.map(w => ({ type: 'Feature', properties: {},
+      geometry: { type: 'LineString', coordinates: w.geometry.map(p => [p.lon, p.lat]) } })) };
+    map.getSource('trails').setData(trails);
+    localStorage.trails = JSON.stringify(trails);
     say(ways.length ? `${ways.length} tramos de sendero (línea negra).` : 'No hay senderos registrados aquí.');
   } catch { say('No se pudieron traer los senderos.'); }
 }
@@ -255,22 +258,37 @@ function fillPlan(name, ele, lat, lon) {
 }
 
 /* Pronóstico en el punto elegido (Open-Meteo) */
+async function fetchForecast(at) {
+  const res = await fetch('https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
+    latitude: at.lat.toFixed(4), longitude: at.lon.toFixed(4), elevation: Math.round(at.ele), timezone: 'auto', forecast_days: 5,
+    hourly: 'temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation,snowfall,freezing_level_height' }));
+  if (!res.ok) throw new Error('sin pronóstico');
+  const saved = { at, days: Geo.daily((await res.json()).hourly), time: Date.now() };
+  localStorage.forecast = JSON.stringify(saved);
+  return saved;
+}
+function showForecast({ at, days, time }, offline) {
+  const f = (v, dec = 0) => v == null ? '—' : v.toFixed(dec);
+  panel(`<h3>Clima a ${Math.round(at.ele)} m</h3><p>${at.lat.toFixed(4)}, ${at.lon.toFixed(4)}</p>` +
+    (offline ? `<p><b>⚠ Sin señal: este pronóstico se guardó el ${new Date(time).toLocaleString('es-CL')}.</b></p>` : '') +
+    days.map(d => `<p><b>${new Date(d.date + 'T12:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'short' })}</b><br>
+      Temperatura: ${f(d.tmin)} a ${f(d.tmax)} °C<br>Viento: hasta ${f(d.wind)} km/h (ráfagas ${f(d.gust)})<br>
+      Precipitación: ${f(d.rain, 1)} mm · Nieve: ${f(d.snow, 1)} cm<br>Isoterma 0: ${f(d.iso0min)} a ${f(d.iso0max)} m</p>`).join('') +
+    '<p>Pronóstico de modelo (datos de <a href="https://open-meteo.com/">Open-Meteo</a>). En la montaña el viento puede ser bastante mayor: revisa también el pronóstico oficial.</p>');
+}
 async function weather(at = spot) {
   const mine = tap;
   panel('<p>Consultando el pronóstico…</p>');
   try {
-    const res = await fetch('https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
-      latitude: at.lat.toFixed(4), longitude: at.lon.toFixed(4), elevation: Math.round(at.ele), timezone: 'auto', forecast_days: 5,
-      hourly: 'temperature_2m,wind_speed_10m,wind_gusts_10m,precipitation,snowfall,freezing_level_height' }));
-    if (!res.ok) throw 0;
-    const days = Geo.daily((await res.json()).hourly);
+    const fresh = await fetchForecast(at);
+    if (mine === tap) showForecast(fresh);
+  } catch {
     if (mine !== tap) return;
-    const f = (v, dec = 0) => v == null ? '—' : v.toFixed(dec);
-    panel(`<h3>Clima a ${Math.round(at.ele)} m</h3><p>${at === spot ? 'Punto que tocaste' : 'Centro del mapa (toca un punto para elegir otro)'}: ${at.lat.toFixed(4)}, ${at.lon.toFixed(4)}</p>` + days.map(d => `<p><b>${new Date(d.date + 'T12:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'short' })}</b><br>
-      Temperatura: ${f(d.tmin)} a ${f(d.tmax)} °C<br>Viento: hasta ${f(d.wind)} km/h (ráfagas ${f(d.gust)})<br>
-      Precipitación: ${f(d.rain, 1)} mm · Nieve: ${f(d.snow, 1)} cm<br>Isoterma 0: ${f(d.iso0min)} a ${f(d.iso0max)} m</p>`).join('') +
-      '<p>Pronóstico de modelo (datos de <a href="https://open-meteo.com/">Open-Meteo</a>). En la montaña el viento puede ser bastante mayor: revisa también el pronóstico oficial.</p>');
-  } catch { if (mine === tap) panel('<p>No se pudo traer el pronóstico. Revisa la señal.</p>'); }
+    let old = null;
+    try { old = JSON.parse(localStorage.forecast); } catch {}
+    if (old && Geo.dist([old.at.lon, old.at.lat], [at.lon, at.lat]) < 5000) showForecast(old, true);
+    else panel('<p>No se pudo traer el pronóstico. Revisa la señal.</p>');
+  }
 }
 
 // Botón Clima: usa el punto tocado o, si no hay, el centro del mapa.

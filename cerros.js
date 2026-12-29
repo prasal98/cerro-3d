@@ -159,6 +159,7 @@ document.addEventListener('visibilitychange', keepAwake);
 function onPosition() {
   if (!following || !me) return;
   const pos = [me.longitude, me.latitude], box = $('#progress');
+  addCrumb(pos);
   if (me.accuracy < 40) {
     if (!lastPos) lastPos = pos;
     else if (Geo.dist(lastPos, pos) >= 8) { walked += Geo.dist(lastPos, pos); lastPos = pos; }
@@ -175,7 +176,7 @@ function onPosition() {
     text = `Caminado ${km(walked)}${alt}`;
     if (spot) text += `\nAl cerro: ${km(Geo.dist(pos, [spot.lon, spot.lat]))} en línea recta`;
   }
-  box.textContent = `${text}\nGPS ±${Math.round(me.accuracy)} m`;
+  $('#ptext').textContent = `${text}${timeInfo()}\nGPS ±${Math.round(me.accuracy)} m`;
   box.classList.toggle('off', off);
   if (off && !wasOff) navigator.vibrate?.([300, 150, 300]);
   wasOff = off;
@@ -188,8 +189,54 @@ $('#follow').onclick = () => {
   if (!following) { wake?.release(); wake = null; return; }
   lastDone = walked = 0; lastPos = null; wasOff = false;
   $('#panel').hidden = true;
-  $('#progress').textContent = 'Buscando señal GPS…';
+  $('#ptext').textContent = 'Buscando señal GPS…';
   startGPS();
   keepAwake();
   if (me) { map.easeTo({ center: [me.longitude, me.latitude], zoom: 15 }); onPosition(); }
 };
+
+/* Volver por mis pasos, y avisos de hora límite y puesta de sol */
+let crumbs = read('crumbs', []), original = null, warned = false;
+function addCrumb(pos) {
+  if (original || me.accuracy >= 40) return; // al volver no se agregan puntos
+  const last = crumbs.at(-1);
+  // Otra salida: han pasado más de 12 horas o se está muy lejos del último punto.
+  if (last && (Date.now() - last[3] > 12 * 36e5 || Geo.dist(last, pos) > 2000)) crumbs = [];
+  if (crumbs.length && Geo.dist(crumbs.at(-1), pos) < 8) return;
+  crumbs.push([pos[0], pos[1], me.altitude ?? NaN, Date.now()]);
+  localStorage.crumbs = JSON.stringify(crumbs);
+}
+$('#back').onclick = () => {
+  if (original) {
+    drawRoute(original, false);
+    original = null;
+    $('#back').textContent = '↩ Volver por mis pasos';
+  } else {
+    if (crumbs.length < 2) return say('Aún no hay camino recorrido. Deja «Seguir» activado desde el inicio.');
+    original = route.slice();
+    drawRoute(crumbs.map(c => [c[0], c[1], c[2] ?? NaN]).reverse(), false);
+    $('#back').textContent = 'Ver la ruta anterior';
+    say('Sigue la línea roja: es tu camino de vuelta.');
+  }
+  lastDone = 0;
+  onPosition();
+};
+function timeInfo() {
+  const now = new Date(), clock = d => d.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', hour12: false });
+  let text = '';
+  if (plan.limite && !original) {
+    const [h, m] = plan.limite.split(':').map(Number), limit = new Date(now);
+    limit.setHours(h, m, 0, 0);
+    const left = Math.round((limit - now) / 6e4);
+    if (left > 0) text += `\nDevolverse a las ${plan.limite} (en ${Math.floor(left / 60)} h ${left % 60} min)`;
+    else {
+      text += `\n⚠ PASÓ LA HORA LÍMITE (${plan.limite}): hay que devolverse`;
+      if (!warned) navigator.vibrate?.([600, 200, 600]);
+      warned = true;
+    }
+  }
+  const sun = Geo.sunset(now, me.latitude, me.longitude);
+  if (sun) text += sun > now ? `\nEl sol se pone a las ${clock(sun)}` : '\n⚠ Ya se puso el sol';
+  return text;
+}
+setInterval(onPosition, 60000);

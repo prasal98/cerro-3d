@@ -43,3 +43,6 @@ nav button{min-width:0}
 #progress.off{background:#b4232a}
 #finish{bottom:calc(230px + env(safe-area-inset-bottom))!important}
 #search{min-width:0}#compass{flex:none}#logo{flex:none}
+#keep{position:fixed;top:calc(322px + env(safe-area-inset-top));right:8px;width:64px;z-index:2;font-size:20px;padding:6px 2px}
+#keep small{display:block;font-size:10px}
+#progress button{margin-top:8px;background:#fff;color:#14211c;width:100%}
