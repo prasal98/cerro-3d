@@ -475,4 +475,35 @@ $('#flag').onclick = () => {
   addFlag({ lon: me.longitude, lat: me.latitude, ele: me.altitude });
 };
 
+/* Check-in 3×3: condiciones, terreno y personas, en tres momentos */
+const MOMENTS = ['En casa', 'Al llegar', 'Paso clave'];
+const FACTORS = ['Condiciones', 'Terreno', 'Personas'];
+const QUESTIONS = [
+  [['Revisé el pronóstico: viento, temperatura, lluvia o nieve', 'Averigüé el estado de la ruta, la nieve y los ríos'],
+   ['Conozco ruta, desnivel y pendientes', 'Definí hora límite y vía de escape'],
+   ['Sé quiénes van, su experiencia y estado de salud', 'Equipo completo, ficha enviada y aviso de regreso']],
+  [['El tiempo real coincide con el pronóstico', 'Sin señales de alerta: nubes, viento, nieve reciente, crecidas'],
+   ['El terreno coincide con lo planificado', 'Se ve la ruta y la vía de escape'],
+   ['Todos están en condiciones de seguir', 'Revisamos equipo y acordamos señales y orden de marcha']],
+  [['La visibilidad y la superficie permiten pasar', 'No hay cambios recientes del tiempo ni de la nieve'],
+   ['Evaluamos pendiente, exposición y caída de piedras', 'Hay forma de devolverse o rodear'],
+   ['Cada uno puede y quiere pasar', 'Definimos quién va primero, distancias y puntos de reunión']]];
+let checks = {}, moment = 0;
+try { checks = JSON.parse(localStorage.checks || '{}'); } catch {}
+const done = m => FACTORS.reduce((n, _, f) => n + QUESTIONS[m][f].filter((q, i) => checks[`${m}${f}${i}`]).length, 0);
+function show33() {
+  panel('<h3>Check-in 3×3</h3><div>' + MOMENTS.map((t, m) => `<button data-m3="${m}" class="${m === moment ? 'on' : ''}">${t} ${done(m)}/6</button>`).join('') + '</div>' +
+    FACTORS.map((name, f) => `<h4>${name}</h4>` + QUESTIONS[moment][f].map((q, i) =>
+      `<label><input type="checkbox" data-c="${moment}${f}${i}" ${checks[`${moment}${f}${i}`] ? 'checked' : ''}> ${q}</label>`).join('')).join('') +
+    '<p><b>Si algo queda sin marcar, conversen antes de seguir: esperar, cambiar de ruta o devolverse.</b> Tener todo marcado no garantiza que sea seguro.</p><button id="reset33">Nueva salida</button>');
+  document.querySelectorAll('[data-m3]').forEach(b => b.onclick = () => { moment = +b.dataset.m3; show33(); });
+  document.querySelectorAll('[data-c]').forEach(c => c.onchange = () => {
+    checks[c.dataset.c] = c.checked;
+    localStorage.checks = JSON.stringify(checks);
+    document.querySelectorAll('[data-m3]').forEach(b => b.textContent = `${MOMENTS[b.dataset.m3]} ${done(+b.dataset.m3)}/6`);
+  });
+  $('#reset33').onclick = () => { if (confirm('¿Borrar todas las marcas?')) { checks = {}; moment = 0; localStorage.checks = '{}'; show33(); } };
+}
+$('#check').onclick = show33;
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

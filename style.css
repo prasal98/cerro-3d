@@ -9,7 +9,7 @@ button{font:inherit;border:0;border-radius:10px;background:#14211c;color:#fff;pa
 #q{flex:1;min-width:0;border:0;border-radius:10px;padding:10px;font:inherit}
 #results{position:fixed;top:80px;left:80px;right:8px;z-index:3;background:#fff;margin:0;padding:0;list-style:none;border-radius:10px;max-height:50%;overflow:auto}
 #results li{padding:10px;border-bottom:1px solid #ddd}
-#msg{position:fixed;top:220px;left:8px;right:8px;z-index:4;background:#fff3c4;padding:10px;border-radius:10px}
+#msg{position:fixed;top:290px;left:8px;right:8px;z-index:4;background:#fff3c4;padding:10px;border-radius:10px}
 nav{position:fixed;left:8px;right:8px;bottom:calc(52px + env(safe-area-inset-bottom));display:flex;gap:6px;z-index:2}
 nav button{flex:1;font-size:13px;padding:12px 2px}.sos,nav .rec{background:#b4232a}
 #panel{position:fixed;left:0;right:0;bottom:0;max-height:65%;overflow:auto;background:#fff;z-index:5;border-radius:16px 16px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));box-shadow:0 -4px 20px #0005}
@@ -28,3 +28,6 @@ nav button{min-width:0}
 #coords{position:fixed;left:8px;bottom:calc(108px + env(safe-area-inset-bottom));z-index:2;background:#fffd;border-radius:8px;padding:4px 8px;font-size:12px;white-space:pre}
 .peak{background:#fff;border:1px solid #14211c;border-radius:6px;padding:2px 6px;font:600 13px system-ui,sans-serif;white-space:nowrap;pointer-events:none}
 .flag{font:700 16px system-ui,sans-serif;text-shadow:0 0 3px #fff,0 0 3px #fff;cursor:pointer}
+#check{position:fixed;top:calc(218px + env(safe-area-inset-top));left:8px;width:64px;z-index:1;font-size:20px;padding:6px 2px}
+#check small{display:block;font-size:10px}
+#body button.on{background:#2e7d52}
