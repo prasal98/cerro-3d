@@ -2,33 +2,36 @@
 <html lang="es"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#14211c">
+<meta name="theme-color" content="#08215a">
 <title>Cerro 3D</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=9">
+<link rel="stylesheet" href="style.css?v=11">
 </head><body>
 <div id="map"></div>
 <header>
   <img id="logo" src="logo.png" alt="Club Andino Águila Azul">
+  <form id="search"><input id="q" type="search" placeholder="Buscar cerro…" aria-label="Buscar cerro" autocomplete="off"><button aria-label="Buscar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button></form>
+</header>
+<div id="side">
   <button id="compass" title="Activar brújula">
     <svg viewBox="-24 -24 48 48"><circle r="22"/><g id="needle"><path class="n" d="M0-17 5 0H-5Z"/><path class="s" d="M0 17 5 0H-5Z"/></g></svg>
     <span id="heading">N</span>
   </button>
-  <form id="search"><input id="q" type="search" placeholder="Buscar cerro…" autocomplete="off"><button>🔍</button></form>
-</header>
-<button id="clima">⛅<small>Clima</small></button>
-<button id="flag">🚩<small>Bandera</small></button>
-<button id="send">📤<small>Enviar ubicación</small></button>
-<div id="coords"></div>
-<div id="progress" hidden><div id="ptext"></div><button id="center" hidden>🎯 Volver a centrar en mí</button><button id="back">↩ Volver por mis pasos</button></div>
-<button id="keep">💾<small>Guardar sin señal</small></button>
-<button id="follow">🛰️<small>GPS</small></button>
-<button id="finish" hidden>✔ Terminar ruta</button>
-<button id="check">✅<small>Check 3×3</small></button>
-<button id="best">🥾<small>Mejores rutas</small></button>
-<button id="summit">🏔<small>Registro cumbres</small></button>
-<button id="socio">👤<small>Datos de emergencia</small></button>
+  <button id="yo"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Yo</span></button>
+  <button id="follow"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 19 20l-7-4-7 4z"/></svg><span>Seguir</span></button>
+  <button id="flag"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h12l-2.5 4L17 12H5"/></svg><span>Bandera</span></button>
+</div>
+<div id="more" hidden>
+  <h4>Antes de salir</h4><div><button id="clima"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 19a4.500 4.500 0 0 1-.5-9 6 6 0 0 1 11.5 1.500A3.800 3.800 0 0 1 17 19z"/></svg><span>Clima</span></button><button id="check"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h16v16H4zM8 12l3 3 5-6"/></svg><span>Check 3×3</span></button><button id="best"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 19 10 6l4 7 2-3 5 9z"/></svg><span>Mejores rutas</span></button><button id="keep"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg><span>Guardar sin señal</span></button></div>
+  <h4>En el cerro</h4><div><button id="send"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3 3 11l7 3 3 7zM10 14l5-5"/></svg><span>Enviar ubicación</span></button><button id="summit"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21 12 8l8 13M12 8V3h6l-2 2 2 2h-6"/></svg><span>Registro cumbres</span></button><button id="socio"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-9 15-9 16 0"/></svg><span>Datos de emergencia</span></button></div>
+</div>
+<div id="dock">
+  <button id="finish" hidden>Terminar ruta</button>
+  <div id="progress" hidden><div id="ptext"></div><button id="center" hidden>Volver a centrar en mí</button><button id="back">↩ Volver por mis pasos</button></div>
+  <div id="row"><div id="coords"></div><button id="sos">SOS</button></div>
+  <nav><button data-a="layers"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/></svg><span>Capas</span></button><button data-a="routes"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="5" r="2.5"/><path d="M8.5 19H17a3.5 3.5 0 0 0 0-7H7a3.5 3.5 0 0 1 0-7h8.500"/></svg><span>Rutas</span></button><button data-a="rec"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4" fill="currentColor"/></svg><span>Grabar</span></button><button data-a="plan"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v17H6zM9 3h6v3H9zM9 11h6M9 15h6"/></svg><span>Salida</span></button><button id="mas" aria-expanded="false"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Más</span></button></nav>
+</div>
 <ul id="results" hidden></ul>
 <div id="msg" hidden></div>
 <nav>
@@ -48,4 +51,5 @@
 <script src="cerros.js"></script>
 <script src="offline.js"></script>
 <script src="cumbre.js"></script>
+<script src="ui.js"></script>
 </body></html>

@@ -62,7 +62,7 @@ const map = new maplibregl.Map({
       { id: 'contour-labels', type: 'symbol', source: 'contours', 'source-layer': 'c', filter: ['>', ['get', 'level'], 0],
         layout: { 'symbol-placement': 'line', 'text-field': ['concat', ['to-string', ['get', 'ele']], ' m'], 'text-size': 11, 'text-font': ['Noto Sans Regular'] },
         paint: { 'text-halo-color': '#fff', 'text-halo-width': 1.5 } },
-      { id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': '#14211c', 'line-width': 1, 'line-opacity': 0.55 } },
+      { id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': '#08215a', 'line-width': 1, 'line-opacity': 0.55 } },
       { id: 'grid-labels', type: 'symbol', source: 'grid-labels',
         layout: { 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': ['Noto Sans Regular'] },
         paint: { 'text-halo-color': '#fff', 'text-halo-width': 1.5 } },
@@ -174,14 +174,14 @@ function showStats() {
   if (route.length < 2) return;
   const s = Geo.stats(route), m = v => v === null ? '—' : Math.round(v) + ' m';
   const h = Math.floor(s.hours), min = Math.round((s.hours - h) * 60);
-  panel(`<h3>Ruta</h3><p>Distancia: <b>${s.km.toFixed(1)} km</b><br>Subida: <b>${m(s.up)}</b> · Bajada: <b>${m(s.down)}</b><br>
-    Altura: ${m(s.min)} a ${m(s.max)}<br>Pendiente máxima del camino: ${Math.round(s.maxSlope)}°<br>
-    Tiempo estimado de ida: ${h} h ${min} min (sin descansos ni efecto de la altura)</p><canvas width="600" height="160"></canvas><p><button data-r="summit">🏔 Desbloquear cumbre</button></p>`);
+  const tile = (label, value) => `<div><small>${label}</small><b>${value}</b></div>`;
+  panel(`<h3>Ruta</h3><div class="stats">${tile('Distancia', s.km.toFixed(1) + ' km')}${tile('Tiempo de ida', `${h} h ${min} min`)}${tile('Subida', m(s.up))}${tile('Bajada', m(s.down))}${tile('Altura', `${s.min === null ? '—' : Math.round(s.min)} a ${m(s.max)}`)}${tile('Pendiente máx.', Math.round(s.maxSlope) + '°')}</div>
+    <p class="note">Tiempo sin descansos ni efecto de la altura.</p><canvas width="600" height="160"></canvas><p><button data-r="summit">Desbloquear cumbre</button></p>`);
   if (s.profile.length < 2) return;
   const g = $('#body canvas').getContext('2d'), total = s.profile.at(-1)[0] || 1, span = s.max - s.min || 1;
   g.beginPath(); g.moveTo(0, 160);
   s.profile.forEach(p => g.lineTo(p[0] / total * 600, 150 - (p[1] - s.min) / span * 140));
-  g.lineTo(600, 160); g.fillStyle = '#8fae8b'; g.fill();
+  g.lineTo(600, 160); g.fillStyle = '#8fa0c8'; g.fill();
 }
 $('#file').onchange = async e => {
   const f = e.target.files[0];
@@ -244,7 +244,7 @@ async function pick(lngLat) {
     return addFlag({ lon: lngLat.lng, lat: lngLat.lat, ele });
   }
   const { lng, lat } = lngLat, d = 30, dLat = d / 111320, dLon = dLat / Math.cos(lat * Math.PI / 180), mine = ++tap;
-  pin ||= new maplibregl.Marker({ color: '#14211c' });
+  pin ||= new maplibregl.Marker({ color: '#08215a' });
   pin.setLngLat(lngLat).addTo(map);
   try {
     const [c, n, s, east, w] = await Promise.all([[lng, lat], [lng, lat + dLat], [lng, lat - dLat], [lng + dLon, lat], [lng - dLon, lat]].map(q => heightAt(...q)));
@@ -279,7 +279,7 @@ function showForecast({ at, days, time }, offline) {
   const f = (v, dec = 0) => v == null ? '—' : v.toFixed(dec);
   panel(`<h3>Clima a ${Math.round(at.ele)} m</h3><p>${at.lat.toFixed(4)}, ${at.lon.toFixed(4)}</p>` +
     (offline ? `<p><b>⚠ Sin señal: este pronóstico se guardó el ${new Date(time).toLocaleString('es-CL')}.</b></p>` : '') +
-    days.map(d => `<p><b>${new Date(d.date + 'T12:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'short' })}</b><br>
+    days.map(d => `<p class="day"><b>${new Date(d.date + 'T12:00').toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'short' })}</b><br>
       Temperatura: ${f(d.tmin)} a ${f(d.tmax)} °C<br>Viento: hasta ${f(d.wind)} km/h (ráfagas ${f(d.gust)})<br>
       Precipitación: ${f(d.rain, 1)} mm · Nieve: ${f(d.snow, 1)} cm<br>Isoterma 0: ${f(d.iso0min)} a ${f(d.iso0max)} m</p>`).join('') +
     '<p>Pronóstico de modelo (datos de <a href="https://open-meteo.com/">Open-Meteo</a>). En la montaña el viento puede ser bastante mayor: revisa también el pronóstico oficial.</p>');
@@ -420,7 +420,7 @@ const actions = {
   rec(btn) {
     recording = !recording;
     btn.classList.toggle('rec', recording);
-    btn.textContent = recording ? 'Detener' : 'Grabar';
+    btn.querySelector('span').textContent = recording ? 'Detener' : 'Grabar';
     if (recording) { track = []; localStorage.track = '[]'; startGPS(); say('Grabando. Deja la pantalla encendida y la app abierta.'); }
     else showStats();
   },
@@ -438,7 +438,7 @@ const actions = {
         .map(t => `<label><input type="checkbox"> ${t}</label>`).join('')}`);
   }
 };
-document.querySelector('nav').onclick = e => { const a = e.target.dataset.a; if (a) actions[a](e.target); };
+document.querySelector('nav').onclick = e => { const b = e.target.closest('[data-a]'); if (b) actions[b.dataset.a](b); };
 $('#body').onclick = e => {
   const r = e.target.dataset.r;
   if (r === 'weather') weather();
@@ -679,7 +679,7 @@ function showLocation() {
   const share = (what, extra, to) => shareButtons(me.latitude, me.longitude, what, extra, to);
   const alert = '🚨 EMERGENCIA EN MONTAÑA. Necesito ayuda. Si no logran contactarme, llamen al 136 (Socorro Andino). Estoy en';
   panel(`<h3>Mi ubicación</h3><p>${Geo.dms(me.latitude, 'N', 'S')} ${Geo.dms(me.longitude, 'E', 'O')}<br>Precisión ±${Math.round(me.accuracy)} m</p>` +
-    '<h4 style="color:#b3222a">🚨 Emergencia</h4>' + (data ? '' : '<button id="sadd">Agregar mis datos de emergencia</button>') +
+    '<h4 style="color:#c62828">🚨 Emergencia</h4>' + (data ? '' : '<button id="sadd">Agregar mis datos de emergencia</button>') +
     (phone ? '<p><b id="who"></b></p>' + share(alert, data, phone) + '<p>A otra persona o grupo:</p>' : '') + share(alert, data) +
     '<p><a class="b" id="dirmail">Avisar al directorio por correo</a></p>' +
     '<p><a class="b" href="tel:136">Llamar al 136 (Socorro Andino)</a></p><h4>📍 Solo avisar dónde estoy</h4>' + share('Estoy aquí', ''));

@@ -68,7 +68,7 @@ function button(text, click) {
   return b;
 }
 function tabs(active) {
-  panel('<div id="tabs"></div><div id="tab"></div>');
+  panel('<h3>Rutas</h3><div id="tabs"></div><div id="tab"></div>');
   $('#tabs').append(...[['mine', 'Mi ruta'], ['saved', 'Mis cerros'], ['exist', 'Rutas que existen'], ['last', '📂 Abrir última guardada']].map(([k, t]) => {
     const b = button(t, () => ({ mine: showMine, saved: showSaved, exist: showExisting, last: openLast })[k]());
     if (k === active) b.className = 'on';
@@ -228,7 +228,7 @@ $('#back').onclick = () => {
     original = null;
     $('#back').textContent = '↩ Volver por mis pasos';
   } else {
-    if (crumbs.length < 2) return say('Aún no hay camino recorrido. Deja «GPS» activado desde el inicio.');
+    if (crumbs.length < 2) return say('Aún no hay camino recorrido. Deja «Seguir» activado desde el inicio.');
     original = route.slice();
     drawRoute(crumbs.map(c => [c[0], c[1], c[2] ?? NaN]).reverse(), false);
     $('#back').textContent = 'Ver la ruta anterior';

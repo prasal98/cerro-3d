@@ -121,7 +121,7 @@ async function card(e) {
     g.restore();
   }
   g.drawImage(logo, 30, H + 60, 260, 260 * logo.height / logo.width);
-  g.fillStyle = '#0b2257';
+  g.fillStyle = '#08215a';
   const line = (text, y, size, bold) => { g.font = `${bold ? 'bold ' : ''}${size}px system-ui, sans-serif`; g.fillText(text, 330, H + y, W - 360); };
   line('CUMBRE', 75, 34, true);
   line(`${e.peak}${e.ele ? ` · ${Math.round(e.ele)} m` : ''}`, 145, 58, true);
