@@ -1,5 +1,39 @@
 /* Registro de cumbres: nombre, fecha, hora, relato y foto (opcional). No necesita GPS. */
 let summits = [], flagsUp = [];
+// Dirección del programa del club en Google (registro-drive.gs). Vacía hasta que se publique.
+const CLUB_URL = '';
+const clubUrl = () => CLUB_URL || localStorage.clubUrl || '';
+
+const base64 = blob => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(r.result.split(',')[1]);
+  r.onerror = () => no(r.error);
+  r.readAsDataURL(blob);
+});
+// Anota la cumbre en la planilla del Drive del club.
+async function upload(e) {
+  const url = clubUrl();
+  if (!url) return say('Falta conectar el registro del club: pega abajo su dirección.');
+  const key = localStorage.clubKey || prompt('Clave del club para el registro:', '');
+  if (!key) return;
+  say('Subiendo al registro del club…');
+  try {
+    const res = await fetch(url, { method: 'POST', body: JSON.stringify({ clave: key, codigo: `C${e.id}`, cumbre: e.peak, altura: e.ele ? Math.round(e.ele) : '',
+      socio: e.name, fecha: e.date, hora: e.hour, relato: e.story, foto: e.photo ? await base64(e.photo) : '' }) });
+    const answer = await res.json();
+    if (!answer.ok) {
+      if (answer.error === 'clave') localStorage.removeItem('clubKey');
+      return say(answer.error === 'clave' ? 'La clave no es correcta. Vuelve a intentar.' : 'El registro del club no pudo guardar. Intenta más tarde.');
+    }
+    localStorage.clubKey = key;
+    e.sent = true;
+    await store('readwrite', s => s.put(e));
+    await loadSummits();
+    say('✔ Quedó anotada en el registro del club.');
+  } catch {
+    say('No se pudo subir. Tu registro sigue en el teléfono: reintenta con señal.');
+  }
+}
 
 const db = new Promise((ok, no) => {
   const r = indexedDB.open('cerro3d', 1);
@@ -106,7 +140,13 @@ async function showSummit(e) {
     Object.assign(document.createElement('a'), { href: img.src, download: file.name }).click();
     say('Imagen descargada. Adjúntala en WhatsApp o en el correo.');
   };
+  const toDrive = button(e.sent ? '✔ Ya está en el registro del club' : '☁ Subir al registro del club', () => upload(e));
+  const link = Object.assign(document.createElement('label'), { textContent: 'Dirección del registro del club' });
+  const linkInput = Object.assign(document.createElement('input'), { type: 'url', value: localStorage.clubUrl || '' });
+  linkInput.oninput = () => { localStorage.clubUrl = linkInput.value.trim().startsWith('https://script.google.com/') ? linkInput.value.trim() : ''; };
+  link.append(document.createElement('br'), linkInput);
   const send = button('Enviar al directorio del club', () => {
+    if (clubUrl() && !e.sent) upload(e);
     navigator.clipboard?.writeText(plan.correo ? plan.correo : text).catch(() => {});
     if (!navigator.canShare?.({ files: [file] })) return download();
     navigator.share({ files: [file], title: `Cumbre ${e.peak}`, text }).catch(err => { if (err.name !== 'AbortError') download(); });
@@ -125,13 +165,13 @@ async function showSummit(e) {
     if (!plan.correo) return say('Escribe el correo del directorio.');
     location.href = `mailto:${encodeURIComponent(plan.correo).replace('%40', '@')}?subject=${encodeURIComponent('Registro de cumbre: ' + e.peak)}&body=${encodeURIComponent(text.replace(/\n/g, '\r\n'))}`;
   });
-  $('#card')?.append(img, story, mail, send, byMail, button('Descargar imagen', download), button('Registro de cumbres', listSummits), del);
+  $('#card')?.append(img, story, toDrive, ...(CLUB_URL ? [] : [link]), mail, send, byMail, button('Descargar imagen', download), button('Registro de cumbres', listSummits), del);
 }
 function listSummits() {
   panel('<h3>Registro de cumbres</h3><div id="list"></div>');
   if (!summits.length) $('#list').textContent = 'Todavía no hay cumbres registradas.';
   summits.slice().sort((a, b) => b.date.localeCompare(a.date)).forEach(e =>
-    $('#list').append(button(`${e.peak} · ${longDate(e.date)} · ${e.name}`, () => showSummit(e))));
+    $('#list').append(button(`${e.sent ? '☁ ' : ''}${e.peak} · ${longDate(e.date)} · ${e.name}`, () => showSummit(e))));
 }
 // Banderín del club sobre cada cumbre registrada.
 async function loadSummits() {
