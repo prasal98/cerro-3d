@@ -214,11 +214,12 @@ async function heightAt(lon, lat) {
   return p[0] * 256 + p[1] + p[2] / 256 - 32768;
 }
 let spot = null, pin, tap = 0;
-map.on('click', async e => {
+map.on('click', e => pick(e.lngLat));
+async function pick(lngLat) {
   $('#results').hidden = true;
-  const { lng, lat } = e.lngLat, d = 30, dLat = d / 111320, dLon = dLat / Math.cos(lat * Math.PI / 180), mine = ++tap;
+  const { lng, lat } = lngLat, d = 30, dLat = d / 111320, dLon = dLat / Math.cos(lat * Math.PI / 180), mine = ++tap;
   pin ||= new maplibregl.Marker({ color: '#14211c' });
-  pin.setLngLat(e.lngLat).addTo(map);
+  pin.setLngLat(lngLat).addTo(map);
   try {
     const [c, n, s, east, w] = await Promise.all([[lng, lat], [lng, lat + dLat], [lng, lat - dLat], [lng + dLon, lat], [lng - dLon, lat]].map(q => heightAt(...q)));
     if (mine !== tap) return;
@@ -228,7 +229,7 @@ map.on('click', async e => {
       La ladera mira hacia: <b>${a.aspect === null ? 'casi plano' : NAMES[Math.round(a.aspect / 45) % 8]}</b><br>
       ${lat.toFixed(5)}, ${lng.toFixed(5)}</p><button data-r="weather">Clima aquí</button><button data-r="dest">Usar como destino</button><button data-r="flag">🚩 Poner bandera</button>`);
   } catch { say('No hay datos de altura para ese punto sin señal.'); }
-});
+}
 
 /* Pronóstico en el punto elegido (Open-Meteo) */
 async function weather(at = spot) {
@@ -360,7 +361,14 @@ $('#body').onclick = e => {
   if (r === 'weather') weather();
   if (r === 'flag') addFlag(spot);
   if (r === 'noflags' && confirm('¿Borrar todas las banderas?')) { flags = []; saveFlags(); say('Banderas borradas.'); }
-  if (r === 'dest') { plan.punto = `${spot.lat.toFixed(5)},${spot.lon.toFixed(5)}`; savePlan(); showPlan(); }
+  if (r === 'dest') {
+    plan.punto = `${spot.lat.toFixed(5)},${spot.lon.toFixed(5)}`;
+    // Si hay una cumbre conocida a menos de 400 m, anota su nombre.
+    const near = peaks.map(p => ({ p, d: Geo.dist([spot.lon, spot.lat], [p.lon, p.lat]) })).filter(x => x.d < 400).sort((a, b) => a.d - b.d)[0]?.p;
+    if (near) plan.cerro = plan.auto = `${near.name}${near.ele ? ` (${Math.round(near.ele)} m)` : ''}`;
+    else if (plan.cerro === plan.auto) plan.cerro = plan.auto = '';
+    savePlan(); showPlan();
+  }
   if (r === 'member') showMember(plan.members?.length || 0);
   if (r === 'mail') {
     if (!plan.correo) return say('Escribe arriba el correo del directorio.');
@@ -419,6 +427,8 @@ function drawPeaks() {
     const el = document.createElement('div');
     el.className = 'peak';
     el.textContent = `▲ ${p.name}${p.ele ? ` ${Math.round(p.ele)} m` : ''}`;
+    // Tocar el letrero equivale a tocar la cumbre.
+    el.onclick = e => { e.stopPropagation(); pick(new maplibregl.LngLat(p.lon, p.lat)); };
     return new maplibregl.Marker({ element: el, anchor: 'bottom' }).setLngLat([p.lon, p.lat]).addTo(map);
   });
 }
@@ -459,7 +469,7 @@ function drawFlags() {
       const far = me ? Geo.dist([me.longitude, me.latitude], [f.lon, f.lat]) : null;
       panel(`<h3>Bandera ${i + 1}</h3><p>${new Date(f.time).toLocaleString('es-CL')}<br>
         ${Geo.dms(f.lat, 'N', 'S')} ${Geo.dms(f.lon, 'E', 'O')}<br>${Number.isFinite(f.ele) ? Math.round(f.ele) + ' m de altura<br>' : ''}
-        ${far === null ? '' : `A ${far < 1000 ? Math.round(far) + ' m' : (far / 1000).toFixed(1) + ' km'} de ti en línea recta`}</p><button id="delflag">Borrar esta bandera</button>`);
+        ${far === null ? '' : `A ${far < 1000 ? Math.round(far) + ' m' : (far / 1000).toFixed(1) + ' km'} de ti en línea recta`}</p>${shareButtons(f.lat, f.lon, `Bandera ${i + 1}`)}<button id="delflag">Borrar esta bandera</button>`);
       $('#delflag').onclick = () => { flags.splice(i, 1); saveFlags(); $('#panel').hidden = true; };
     };
     return new maplibregl.Marker({ element: el, anchor: 'bottom-left' }).setLngLat([f.lon, f.lat]).addTo(map);
@@ -505,5 +515,18 @@ function show33() {
   $('#reset33').onclick = () => { if (confirm('¿Borrar todas las marcas?')) { checks = {}; moment = 0; localStorage.checks = '{}'; show33(); } };
 }
 $('#check').onclick = show33;
+
+/* Enviar una ubicación por WhatsApp o mensaje de texto */
+function shareButtons(lat, lon, what) {
+  const where = `${lat.toFixed(5)},${lon.toFixed(5)}`;
+  const text = encodeURIComponent(`${what}: ${Geo.dms(lat, 'N', 'S')} ${Geo.dms(lon, 'E', 'O')} https://maps.google.com/?q=${where}`);
+  return `<p><a class="b" href="https://wa.me/?text=${text}">Enviar por WhatsApp</a><a class="b" href="sms:?body=${text}">Enviar por mensaje de texto</a></p>`;
+}
+$('#send').onclick = () => {
+  if (!me) { startGPS(); return say('Buscando tu posición. Cuando aparezca, toca de nuevo.'); }
+  panel(`<h3>Mi ubicación</h3><p>${Geo.dms(me.latitude, 'N', 'S')} ${Geo.dms(me.longitude, 'E', 'O')}<br>Precisión ±${Math.round(me.accuracy)} m</p>` +
+    shareButtons(me.latitude, me.longitude, 'Estoy aquí'));
+};
+loadPeaks();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
