@@ -228,7 +228,7 @@ $('#back').onclick = () => {
     original = null;
     $('#back').textContent = '↩ Volver por mis pasos';
   } else {
-    if (crumbs.length < 2) return say('Aún no hay camino recorrido. Deja «Seguir» activado desde el inicio.');
+    if (crumbs.length < 2) return say('Aún no hay camino recorrido. Deja «GPS» activado desde el inicio.');
     original = route.slice();
     drawRoute(crumbs.map(c => [c[0], c[1], c[2] ?? NaN]).reverse(), false);
     $('#back').textContent = 'Ver la ruta anterior';
