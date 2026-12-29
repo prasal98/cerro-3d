@@ -25,6 +25,11 @@ maplibregl.addProtocol('slope', async ({ url }, abort) => {
   return { data: await (await c.convertToBlob()).arrayBuffer() };
 });
 
+// Nieve vista por satélite (NASA GIBS, MODIS, 500 m). Por defecto, hace dos días.
+const isoDay = d => d.toISOString().slice(0, 10);
+let snowDate = isoDay(new Date(Date.now() - 2 * 864e5));
+const snowTiles = d => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_NDSI_Snow_Cover/default/${d}/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png`;
+
 const map = new maplibregl.Map({
   container: 'map', center: [-70.40, -33.42], zoom: 11.5, pitch: 60, maxPitch: 75,
   attributionControl: { compact: true },
@@ -36,6 +41,7 @@ const map = new maplibregl.Map({
         attribution: '© OpenStreetMap, SRTM | OpenTopoMap (CC-BY-SA)' },
       dem: { type: 'raster-dem', tiles: [DEM], tileSize: 256, maxzoom: 14, encoding: 'terrarium', attribution: 'Elevación: Mapzen / AWS' },
       slope: { type: 'raster', tiles: ['slope://{z}/{x}/{y}'], tileSize: 256, maxzoom: 14 },
+      snow: { type: 'raster', tiles: [snowTiles(snowDate)], tileSize: 256, maxzoom: 8, attribution: 'Nieve: NASA GIBS' },
       contours: { type: 'vector', maxzoom: 15, tiles: [demSource.contourProtocolUrl({
         thresholds: { 9: [500, 1000], 11: [200, 1000], 12: [100, 500], 14: [50, 200], 15: [20, 100] },
         elevationKey: 'ele', levelKey: 'level', contourLayer: 'c' })] },
@@ -50,6 +56,7 @@ const map = new maplibregl.Map({
       { id: 'topo', type: 'raster', source: 'topo' },
       { id: 'shade', type: 'hillshade', source: 'dem', paint: { 'hillshade-exaggeration': 0.35 } },
       { id: 'slope', type: 'raster', source: 'slope', layout: { visibility: 'none' } },
+      { id: 'snow', type: 'raster', source: 'snow', layout: { visibility: 'none' }, paint: { 'raster-opacity': 0.75, 'raster-resampling': 'nearest' } },
       { id: 'contours', type: 'line', source: 'contours', 'source-layer': 'c',
         paint: { 'line-color': '#7a4f2a', 'line-width': ['match', ['get', 'level'], 1, 1.4, 0.5] } },
       { id: 'contour-labels', type: 'symbol', source: 'contours', 'source-layer': 'c', filter: ['>', ['get', 'level'], 0],
@@ -362,11 +369,12 @@ function showMember(i) {
 $('#body').oninput = e => { const k = e.target.dataset.f; if (k) { plan[k] = e.target.value; savePlan(); } };
 
 /* Paneles */
-const LAYERS = { names: ['Nombres de cerros', []], grid: ['Paralelos y meridianos', ['grid', 'grid-labels']], topo: ['Mapa topográfico', ['topo']], contours: ['Curvas de nivel', ['contours', 'contour-labels']], slope: ['Pendientes', ['slope']] };
+const LAYERS = { names: ['Nombres de cerros', []], grid: ['Paralelos y meridianos', ['grid', 'grid-labels']], topo: ['Mapa topográfico', ['topo']], contours: ['Curvas de nivel', ['contours', 'contour-labels']], slope: ['Pendientes', ['slope']], snow: ['Nieve (satélite)', ['snow']] };
 const actions = {
   layers() {
     panel('<h3>Capas</h3>' + Object.entries(LAYERS).map(([k, [name, ids]]) =>
       `<label><input type="checkbox" data-l="${k}" ${(ids.length ? map.getLayoutProperty(ids[0], 'visibility') !== 'none' : showNames) ? 'checked' : ''}> ${name}</label>`).join('') +
+      `<label>Fecha de la imagen de nieve<br><input type="date" id="snowdate" value="${snowDate}" min="2000-03-01" max="${isoDay(new Date())}"></label><p class="key">Nieve:<i style="background:#f0f080"></i>poca<i style="background:#f0b48c"></i>media<i style="background:#f08081"></i>mucha<i style="background:#ff0000"></i>cuadro cubierto</p><p>Muestra cuánto del suelo cubría la nieve ese día, en cuadros de 500 m. Sin color puede significar sin nieve, nubes o falta de dato: prueba otra fecha. No indica espesor ni estado de la nieve, ni riesgo de avalancha.</p>` +
       '<p class="key">Pendiente:<i style="background:#f5d232"></i>25-30°<i style="background:#f0821e"></i>30-35°<i style="background:#d72828"></i>35-45°<i style="background:#781ea0"></i>45° o más</p><p>Los colores salen de un modelo de elevación aproximado: no muestran escalones cortos, grietas ni el estado de la nieve.</p><h4>Cómo leer las curvas de nivel</h4><ul><li>Cada línea une puntos de igual altura. Las gruesas son las principales.</li><li>Líneas juntas: pendiente fuerte. Separadas: terreno suave.</li><li>Anillos cerrados uno dentro de otro: normalmente una cumbre.</li><li>Forma de V que apunta hacia arriba: quebrada. Que apunta hacia abajo: filo o lomo.</li><li>Un paso entre dos cumbres es un portezuelo.</li><li>La distancia en altura entre líneas cambia con el acercamiento.</li></ul>');
   },
   gps() {
@@ -430,6 +438,10 @@ $('#body').onclick = e => {
   if (r === 'last') { if (track.length > 1) { drawRoute(track); showStats(); } else say('No hay grabaciones.'); }
 };
 $('#body').onchange = e => {
+  if (e.target.id === 'snowdate' && e.target.value) {
+    snowDate = e.target.value;
+    map.getSource('snow').setTiles([snowTiles(snowDate)]);
+  }
   const l = e.target.dataset.l;
   if (l === 'names') { showNames = e.target.checked; drawPeaks(); if (showNames) loadPeaks(); }
   else if (l) LAYERS[l][1].forEach(id => map.setLayoutProperty(id, 'visibility', e.target.checked ? 'visible' : 'none'));
