@@ -626,11 +626,26 @@ function socioText() {
   const lines = MEMBER.filter(([k]) => d[k]).map(([k, label]) => `${label.split(' (')[0]}: ${d[k]}`);
   return lines.length ? `\n\nDATOS DE EMERGENCIA\n${lines.join('\n')}` : '';
 }
+const mailLink = (subject, body) => `mailto:${encodeURIComponent(plan.correo || '').replace('%40', '@')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body.replace(/\n/g, '\r\n'))}`;
 function showSocio(back) {
   const d = socioData();
   panel('<h3>Datos del socio para emergencias</h3><p>Quedan guardados en este teléfono y se agregan al mensaje cuando envías tu ubicación.</p>' +
     MEMBER.map(([k, label]) => `<label>${label}<br><input data-s="${k}" autocomplete="off"></label>`).join('') +
-    '<button id="ssave">Guardar mis datos</button><button id="sdel">Borrar mis datos</button>');
+    '<button id="ssave">Guardar mis datos</button><button id="sdel">Borrar mis datos</button>' +
+    '<h4>Enviar mis datos al directorio</h4><label>Correo del directorio<br><input type="email" id="smail"></label><button id="sbymail">Enviar por correo</button><button id="sbywa">Enviar por WhatsApp</button>');
+  $('#smail').value = plan.correo || '';
+  $('#smail').oninput = e => { plan.correo = e.target.value; savePlan(); };
+  const mine = () => `DATOS DEL SOCIO${socioText().replace('DATOS DE EMERGENCIA', 'En caso de emergencia')}`;
+  const ready = () => socioData().nombre || say('Primero guarda tus datos.');
+  $('#sbymail').onclick = () => {
+    if (!socioData().nombre) return ready();
+    if (!plan.correo) return say('Escribe el correo del directorio.');
+    location.href = mailLink('Datos de emergencia: ' + socioData().nombre, mine());
+  };
+  $('#sbywa').onclick = () => {
+    if (!socioData().nombre) return ready();
+    location.href = 'https://wa.me/?text=' + encodeURIComponent(mine());
+  };
   $('#panel').scrollTop = 0;
   const inputs = [...document.querySelectorAll('[data-s]')];
   inputs.forEach(x => x.value = d[x.dataset.s] || '');
@@ -642,7 +657,7 @@ function showSocio(back) {
     localStorage.socio = m.nombre;
     navigator.storage?.persist?.().catch(() => {});
     say('✔ Datos guardados en este teléfono.');
-    if (back) back(); else $('#panel').hidden = true;
+    if (back) back();
   };
   $('#sdel').onclick = () => {
     if (!confirm('¿Borrar tus datos de emergencia de este teléfono?')) return;
@@ -666,8 +681,11 @@ function showLocation() {
   panel(`<h3>Mi ubicación</h3><p>${Geo.dms(me.latitude, 'N', 'S')} ${Geo.dms(me.longitude, 'E', 'O')}<br>Precisión ±${Math.round(me.accuracy)} m</p>` +
     '<h4 style="color:#b3222a">🚨 Emergencia</h4>' + (data ? '' : '<button id="sadd">Agregar mis datos de emergencia</button>') +
     (phone ? '<p><b id="who"></b></p>' + share(alert, data, phone) + '<p>A otra persona o grupo:</p>' : '') + share(alert, data) +
+    '<p><a class="b" id="dirmail">Avisar al directorio por correo</a></p>' +
     '<p><a class="b" href="tel:136">Llamar al 136 (Socorro Andino)</a></p><h4>📍 Solo avisar dónde estoy</h4>' + share('Estoy aquí', ''));
   if (phone) $('#who').textContent = `A mi contacto: ${d.contacto || d.fonoe}`;
+  $('#dirmail').href = mailLink('EMERGENCIA en montaña' + (d.nombre ? `: ${d.nombre}` : ''),
+    `${alert} ${Geo.dms(me.latitude, 'N', 'S')} ${Geo.dms(me.longitude, 'E', 'O')} https://maps.google.com/?q=${me.latitude.toFixed(5)},${me.longitude.toFixed(5)}${data}`);
   if (!data) $('#sadd').onclick = () => showSocio(showLocation);
 }
 $('#send').onclick = showLocation;
