@@ -142,7 +142,6 @@ function startGPS() {
     marker ||= new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'me' }) });
     marker.setLngLat([c.longitude, c.latitude]).addTo(map);
     onPosition();
-    window.checkSummit?.();
     if (first && !drawing && !moved) map.flyTo({ center: [c.longitude, c.latitude], zoom: 14 });
     if (recording && c.accuracy < 40) {
       const pt = [c.longitude, c.latitude, c.altitude ?? NaN], last = track.at(-1);
@@ -176,7 +175,7 @@ function showStats() {
   const h = Math.floor(s.hours), min = Math.round((s.hours - h) * 60);
   panel(`<h3>Ruta</h3><p>Distancia: <b>${s.km.toFixed(1)} km</b><br>Subida: <b>${m(s.up)}</b> · Bajada: <b>${m(s.down)}</b><br>
     Altura: ${m(s.min)} a ${m(s.max)}<br>Pendiente máxima del camino: ${Math.round(s.maxSlope)}°<br>
-    Tiempo estimado de ida: ${h} h ${min} min (sin descansos ni efecto de la altura)</p><canvas width="600" height="160"></canvas>`);
+    Tiempo estimado de ida: ${h} h ${min} min (sin descansos ni efecto de la altura)</p><canvas width="600" height="160"></canvas><p><button data-r="summit">🏔 Desbloquear cumbre</button></p>`);
   if (s.profile.length < 2) return;
   const g = $('#body canvas').getContext('2d'), total = s.profile.at(-1)[0] || 1, span = s.max - s.min || 1;
   g.beginPath(); g.moveTo(0, 160);
@@ -433,6 +432,7 @@ document.querySelector('nav').onclick = e => { const a = e.target.dataset.a; if 
 $('#body').onclick = e => {
   const r = e.target.dataset.r;
   if (r === 'weather') weather();
+  if (r === 'summit') summitForm(chosenSummit());
   if (r === 'keep') saveCerro(spot);
   if (r === 'draw') setDrawing(true);
   if (r === 'flags') flagRoute();

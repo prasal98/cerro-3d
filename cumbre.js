@@ -1,6 +1,5 @@
-/* Registro de cumbres: se desbloquea con el GPS y guarda nombre, fecha, relato y foto */
-const RADIUS = 100; // metros desde la cumbre
-let unlocked = null, summits = [], flagsUp = [];
+/* Registro de cumbres: nombre, fecha, hora, relato y foto (opcional). No necesita GPS. */
+let summits = [], flagsUp = [];
 
 const db = new Promise((ok, no) => {
   const r = indexedDB.open('cerro3d', 1);
@@ -13,66 +12,44 @@ async function store(mode, work) {
   return new Promise((ok, no) => { t.oncomplete = () => ok(req.result); t.onerror = t.onabort = () => no(t.error); });
 }
 
-// Cumbre en la que se está ahora, según el GPS.
-function summitHere() {
-  if (!me || me.accuracy > 50) return null;
-  const pos = [me.longitude, me.latitude];
-  const near = peaks.map(p => ({ ...p, d: Geo.dist(pos, [p.lon, p.lat]) })).filter(p => p.d <= RADIUS).sort((a, b) => a.d - b.d)[0];
-  if (near) return near;
-  if (spot && Geo.dist(pos, [spot.lon, spot.lat]) <= RADIUS) {
+// La cumbre elegida; si no hay, el punto más alto de la ruta o el centro del mapa.
+function chosenSummit() {
+  if (spot) {
     const peak = nearPeak(spot);
-    return { name: peak?.name || plan.cerro || 'Cumbre', ele: peak?.ele || spot.ele, lat: spot.lat, lon: spot.lon };
+    return { name: peak?.name || plan.cerro || '', ele: peak?.ele || spot.ele, lat: spot.lat, lon: spot.lon };
   }
-  return null;
+  const top = route.reduce((a, p) => !a || (p[2] || 0) > (a[2] || 0) ? p : a, null);
+  const c = map.getCenter(), lon = top ? top[0] : c.lng, lat = top ? top[1] : c.lat;
+  const peak = nearPeak({ lon, lat });
+  return { name: peak?.name || plan.cerro || '', ele: peak?.ele || top?.[2] || null, lat, lon };
 }
-function checkSummit() {
-  const here = summitHere();
-  if (here && !unlocked) {
-    unlocked = here;
-    $('#summit').classList.add('gold');
-    navigator.vibrate?.([200, 100, 200, 100, 400]);
-    say(`🏔 ¡Cumbre desbloqueada: ${here.name}! Toca «Cumbre».`);
-  } else if (here) unlocked = here;
-}
-
 function summitPanel() {
-  startGPS();
-  checkSummit();
-  const target = spot && (nearPeak(spot) || spot);
-  let status;
-  if (unlocked) status = `<img src="logo.png" alt="" style="width:120px"><h3>¡Cumbre desbloqueada!</h3><p><b id="sname"></b></p><button id="register">Poner el banderín del club</button>`;
-  else {
-    const far = me && target ? Geo.dist([me.longitude, me.latitude], [target.lon, target.lat]) : null;
-    status = `<h3>🔒 Cumbre</h3><p>El banderín se desbloquea a menos de ${RADIUS} m de una cumbre, con GPS.${far === null ? '' : ` Te faltan ${km(far)} en línea recta.`}</p>
-      <button id="manual">Registrar sin GPS</button>`;
-  }
-  panel(status + '<button id="mine">Mis cumbres</button>');
-  if (unlocked) {
-    $('#sname').textContent = `${unlocked.name}${unlocked.ele ? ` · ${Math.round(unlocked.ele)} m` : ''}`;
-    $('#register').onclick = () => summitForm(unlocked, true);
-  } else $('#manual').onclick = () => {
-    if (!target) return say('Primero toca en el mapa la cumbre que quieres registrar.');
-    summitForm({ name: nearPeak(spot)?.name || plan.cerro || 'Cumbre', ele: nearPeak(spot)?.ele || spot.ele, lat: target.lat, lon: target.lon }, false);
-  };
+  const ready = route.length > 1;
+  panel(`<img src="logo.png" alt="" style="width:120px"><h3>Cumbre</h3>` +
+    (ready ? '<p>Cuando llegues arriba, desbloquéala y pon el banderín del club.</p><button id="register">🏔 Desbloquear cumbre</button>'
+      : '<p>Primero elige o crea una ruta: ahí aparece «Desbloquear cumbre».</p>') + '<button id="mine">Mis cumbres</button>');
+  if (ready) $('#register').onclick = () => summitForm(chosenSummit());
   $('#mine').onclick = listSummits;
 }
 $('#summit').onclick = summitPanel;
 
-function summitForm(peak, gps) {
-  const today = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+function summitForm(peak) {
+  const local = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString();
+  const today = local.slice(0, 10), hour = local.slice(11, 16);
   panel(`<h3>Banderín de cumbre</h3><label>Cumbre<br><input id="cpeak"></label><label>Tu nombre<br><input id="cname"></label>
-    <label>Fecha<br><input type="date" id="cdate"></label><label>Relato breve<br><textarea id="cstory" rows="4" maxlength="600"></textarea></label>
-    <label>Foto de cumbre<br><input type="file" id="cphoto" accept="image/*"></label><button id="csave">Guardar en mi registro</button>`);
+    <label>Fecha<br><input type="date" id="cdate"></label><label>Hora de cumbre<br><input type="time" id="chour"></label><label>Relato breve<br><textarea id="cstory" rows="4" maxlength="600"></textarea></label>
+    <label>Foto de cumbre (si quieres)<br><input type="file" id="cphoto" accept="image/*"></label><button id="csave">Guardar en mi registro</button>`);
   $('#panel').scrollTop = 0;
   $('#cpeak').value = peak.name;
   $('#cname').value = localStorage.socio || '';
   $('#cdate').value = today;
+  $('#chour').value = hour;
   $('#csave').onclick = async () => {
     const name = $('#cname').value.trim(), title = $('#cpeak').value.trim(), file = $('#cphoto').files[0];
     if (!name || !title) return say('Faltan tu nombre o el de la cumbre.');
     $('#csave').disabled = true;
     try {
-      const entry = { id: Date.now(), peak: title, ele: peak.ele ?? null, lat: peak.lat, lon: peak.lon, gps, name,
+      const entry = { id: Date.now(), peak: title, ele: peak.ele ?? null, lat: peak.lat, lon: peak.lon, name, hour: $('#chour').value || hour,
         date: $('#cdate').value || today, story: $('#cstory').value.trim(), photo: file ? await shrink(file) : null };
       await store('readwrite', s => s.put(entry));
       localStorage.socio = name;
@@ -115,8 +92,7 @@ async function card(e) {
   line('CUMBRE', 75, 34, true);
   line(`${e.peak}${e.ele ? ` · ${Math.round(e.ele)} m` : ''}`, 145, 58, true);
   line(e.name, 215, 44);
-  line(longDate(e.date), 270, 36);
-  line(e.gps ? '✔ Verificada con GPS' : 'Registro sin verificación GPS', 325, 28);
+  line(`${longDate(e.date)} · ${e.hour} h`, 270, 36);
   return new File([await toJpeg(c)], `cumbre-${e.id}.jpg`, { type: 'image/jpeg' });
 }
 async function showSummit(e) {
@@ -125,7 +101,7 @@ async function showSummit(e) {
   const file = await card(e);
   const img = Object.assign(new Image(), { src: URL.createObjectURL(file), style: 'width:100%' });
   const story = Object.assign(document.createElement('p'), { textContent: e.story });
-  const text = `🏔 ${e.name} hizo cumbre en ${e.peak}${e.ele ? ` (${Math.round(e.ele)} m)` : ''} el ${longDate(e.date)}.\n${e.story}\nClub Andino Águila Azul`;
+  const text = `🏔 ${e.name} hizo cumbre en ${e.peak}${e.ele ? ` (${Math.round(e.ele)} m)` : ''} el ${longDate(e.date)} a las ${e.hour} h.\n${e.story}\nClub Andino Águila Azul`;
   const download = () => {
     Object.assign(document.createElement('a'), { href: img.src, download: file.name }).click();
     say('Imagen descargada. Adjúntala en WhatsApp o en el correo.');
