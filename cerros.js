@@ -108,3 +108,43 @@ async function showExisting() {
     <a class="b" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}+andeshandbook">Buscar en Andeshandbook</a>
     <a class="b" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}+wikiloc">Buscar en Wikiloc</a>`);
 }
+
+/* Mejores rutas hasta el cerro elegido, según los senderos de OpenStreetMap */
+async function bestRoutes() {
+  if (!spot) return panel('<h3>Mejores rutas</h3><p>Primero toca el cerro al que quieres ir (o su letrero) y vuelve a apretar este botón.</p>');
+  const at = spot, peak = nearPeak(at), target = peak ? [peak.lon, peak.lat] : [at.lon, at.lat];
+  const name = peak?.name || 'el punto elegido';
+  panel('<h3>Mejores rutas</h3><div id="found">Buscando senderos…</div>');
+  const box = $('#found');
+  let routes;
+  try {
+    const around = `(around:7000,${target[1]},${target[0]})`;
+    const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST',
+      body: new URLSearchParams({ data: `[out:json][timeout:40];way["highway"~"^(path|footway|track|steps|bridleway|service|unclassified|residential|tertiary|secondary)$"]${around};out geom;` }) });
+    if (!res.ok) throw 0;
+    routes = Geo.trailRoutes((await res.json()).elements, target);
+    routes = await Promise.all(routes.map(async r => {
+      const pts = await withHeights(r.coords), s = Geo.stats(pts);
+      return { ...r, pts, s };
+    }));
+  } catch { if (box.isConnected) box.textContent = 'No se pudo buscar. Revisa la señal e inténtalo de nuevo.'; return; }
+  if (!box.isConnected) return;
+  routes.sort((a, b) => a.s.hours - b.s.hours);
+  box.textContent = routes.length ? `Hacia ${name}. La primera es la de menor tiempo estimado:` :
+    `OpenStreetMap no tiene ningún sendero que llegue a ${name}. No invento uno: busca un recorrido hecho, descárgalo en GPX y ábrelo en «Rutas» → «Mi ruta».`;
+  routes.forEach((r, i) => {
+    const h = Math.floor(r.s.hours), min = Math.round((r.s.hours - h) * 60);
+    box.append(button(`Ruta ${i + 1}: ${r.s.km.toFixed(1)} km · sube ${Math.round(r.s.up)} m · ${h} h ${min} min · hasta ${Math.round(r.s.maxSlope)}°`, () => {
+      drawRoute(r.pts);
+      plan.ruta = `Ruta ${i + 1} a ${name}, ${r.s.km.toFixed(1)} km`;
+      savePlan();
+      showStats();
+      $('#body').insertAdjacentHTML('beforeend', `<p>${r.fromRoad ? 'Parte en un camino vehicular' : 'Parte donde comienza el sendero en el mapa'}${r.gap > 40 ? ` y termina a ${Math.round(r.gap)} m de la cumbre` : ''}. Puede haber portones o propiedad privada: confirma el acceso.</p><button data-r="save">Guardar GPX</button>`);
+    }));
+  });
+  const q = encodeURIComponent((peak?.name || `${target[1].toFixed(3)}, ${target[0].toFixed(3)}`) + ' ruta');
+  box.insertAdjacentHTML('beforeend', `<p>Calculadas con lo que hay mapeado; no consideran nieve, ríos ni permisos.</p>
+    <a class="b" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}+andeshandbook">Buscar en Andeshandbook</a>
+    <a class="b" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}+wikiloc">Buscar en Wikiloc</a>`);
+}
+$('#best').onclick = bestRoutes;

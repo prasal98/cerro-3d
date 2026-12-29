@@ -125,6 +125,78 @@ const Geo = {
       return { name: g.name, parts, km: parts.reduce((t, l) => t + l.reduce((s, p, i) => i ? s + Geo.dist(l[i - 1], p) : 0, 0), 0) / 1000 };
     }).filter(r => r.parts.length).sort((a, b) => b.km - a.km).slice(0, 20);
   },
+  // Caminos por los senderos mapeados desde un acceso (camino vehicular) hasta la cumbre.
+  trailRoutes(ways, target) {
+    const nodes = new Map(), road = new Set();
+    const node = p => {
+      const k = `${p.lon},${p.lat}`;
+      if (!nodes.has(k)) nodes.set(k, { k, p: [p.lon, p.lat], next: [] });
+      return nodes.get(k);
+    };
+    for (const w of ways) {
+      if (w.type !== 'way' || !w.geometry) continue;
+      const isRoad = !/^(path|footway|track|steps|bridleway)$/.test(w.tags?.highway);
+      w.geometry.forEach((g, i) => {
+        const b = node(g);
+        if (isRoad) road.add(b.k);
+        if (!i) return;
+        const a = node(w.geometry[i - 1]), d = Geo.dist(a.p, b.p);
+        a.next.push([b, d]); b.next.push([a, d]);
+      });
+    }
+    let top = null, gap = 500; // el sendero debe llegar a menos de 500 m de la cumbre
+    for (const n of nodes.values()) {
+      if (road.has(n.k)) continue;
+      const d = Geo.dist(n.p, target);
+      if (d < gap) { gap = d; top = n; }
+    }
+    if (!top) return [];
+    // Dijkstra desde la cumbre; al tocar un camino vehicular se detiene esa rama.
+    const best = new Map([[top.k, 0]]), from = new Map(), done = new Set(), heap = [[0, top]], access = [];
+    const push = item => {
+      let i = heap.push(item) - 1;
+      while (i && heap[(i - 1) >> 1][0] > item[0]) { heap[i] = heap[(i - 1) >> 1]; i = (i - 1) >> 1; }
+      heap[i] = item;
+    };
+    const pop = () => {
+      const first = heap[0], last = heap.pop();
+      if (heap.length) {
+        let i = 0;
+        for (;;) {
+          let c = 2 * i + 1;
+          if (c >= heap.length) break;
+          if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++;
+          if (heap[c][0] >= last[0]) break;
+          heap[i] = heap[c]; i = c;
+        }
+        heap[i] = last;
+      }
+      return first;
+    };
+    let far = [0, top];
+    while (heap.length) {
+      const [d, n] = pop();
+      if (done.has(n.k)) continue;
+      done.add(n.k);
+      if (road.has(n.k)) { access.push([d, n]); continue; }
+      if (d > far[0]) far = [d, n];
+      for (const [m, len] of n.next) {
+        if (d + len < (best.get(m.k) ?? Infinity)) { best.set(m.k, d + len); from.set(m.k, n); push([d + len, m]); }
+      }
+    }
+    const chosen = [];
+    for (const a of access) {
+      if (chosen.every(c => Geo.dist(c[1].p, a[1].p) > 700)) chosen.push(a);
+      if (chosen.length === 3) break;
+    }
+    const fromRoad = chosen.length > 0;
+    if (!fromRoad && far[0] > 200) chosen.push(far);
+    return chosen.map(([d, n]) => {
+      const coords = [n.p];
+      while (from.has(n.k)) { n = from.get(n.k); coords.push(n.p); }
+      return { coords, km: d / 1000, gap, fromRoad };
+    });
+  },
   toGPX(pts, flags = []) {
     return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Cerro3D" xmlns="http://www.topografix.com/GPX/1/1">' +
       flags.map((f, i) => `<wpt lat="${f.lat}" lon="${f.lon}">${Number.isFinite(f.ele) ? `<ele>${f.ele.toFixed(1)}</ele>` : ''}<name>Bandera ${i + 1}</name></wpt>`).join('') +
