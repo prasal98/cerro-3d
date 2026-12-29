@@ -125,8 +125,9 @@ function startGPS() {
     const c = p.coords, first = !me;
     me = c;
     showCoords();
-    marker ||= new maplibregl.Marker({ color: '#e5484d' });
+    marker ||= new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'me' }) });
     marker.setLngLat([c.longitude, c.latitude]).addTo(map);
+    onPosition();
     if (first) map.flyTo({ center: [c.longitude, c.latitude], zoom: 14 });
     if (recording && c.accuracy < 40) {
       const pt = [c.longitude, c.latitude, c.altitude ?? NaN], last = track.at(-1);
@@ -458,7 +459,7 @@ async function loadPeaks() {
     const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST',
       body: new URLSearchParams({ data: `[out:json][timeout:25];node["natural"~"^(peak|volcano)$"]["name"](${box});out;` }) });
     if (!res.ok) throw 0;
-    const found = (await res.json()).elements.map(e => ({ lat: e.lat, lon: e.lon, name: e.tags.name, ele: parseFloat(e.tags.ele) || null }));
+    const found = (await res.json()).elements.filter(e => Number.isFinite(e.lat) && e.tags?.name).map(e => ({ lat: e.lat, lon: e.lon, name: e.tags.name, ele: parseFloat(e.tags.ele) || null }));
     const all = new Map([...peaks, ...found].map(p => [`${p.lat},${p.lon}`, p]));
     peaks = [...all.values()].slice(-600);
     localStorage.peaks = JSON.stringify(peaks);

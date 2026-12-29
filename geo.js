@@ -197,6 +197,23 @@ const Geo = {
       return { coords, km: d / 1000, gap, fromRoad };
     });
   },
+  // Avance sobre una ruta: metros recorridos, distancia al trazado y subida que queda.
+  // "prev" evita saltar de la ida a la vuelta cuando pasan por el mismo lugar.
+  progress(route, pos, prev = 0) {
+    const kx = 111320 * Math.cos(pos[1] * Math.PI / 180), ky = 111320, spots = [];
+    let done = 0;
+    for (let i = 1; i < route.length; i++) {
+      const a = route[i - 1], b = route[i], len = Geo.dist(a, b);
+      const bx = (b[0] - a[0]) * kx, by = (b[1] - a[1]) * ky, px = (pos[0] - a[0]) * kx, py = (pos[1] - a[1]) * ky;
+      const t = Math.max(0, Math.min(1, (px * bx + py * by) / (bx * bx + by * by || 1)));
+      spots.push({ off: Math.hypot(px - t * bx, py - t * by), done: done + t * len, i });
+      done += len;
+    }
+    const min = Math.min(...spots.map(s => s.off));
+    const best = spots.filter(s => s.off <= min + 20).sort((a, b) => Math.abs(a.done - prev) - Math.abs(b.done - prev))[0];
+    const rest = route.slice(best.i).filter(p => Number.isFinite(p[2]));
+    return { done: best.done, total: done, off: best.off, up: rest.length > 1 ? Geo.stats(rest).up : null };
+  },
   toGPX(pts, flags = []) {
     return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Cerro3D" xmlns="http://www.topografix.com/GPX/1/1">' +
       flags.map((f, i) => `<wpt lat="${f.lat}" lon="${f.lon}">${Number.isFinite(f.ele) ? `<ele>${f.ele.toFixed(1)}</ele>` : ''}<name>Bandera ${i + 1}</name></wpt>`).join('') +

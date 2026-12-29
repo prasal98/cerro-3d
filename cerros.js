@@ -148,3 +148,48 @@ async function bestRoutes() {
     <a class="b" target="_blank" rel="noopener" href="https://www.google.com/search?q=${q}+wikiloc">Buscar en Wikiloc</a>`);
 }
 $('#best').onclick = bestRoutes;
+
+/* Seguir: ver el avance con el GPS */
+let following = false, lastDone = 0, walked = 0, lastPos = null, wake = null, wasOff = false;
+const km = m => m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(2)} km`;
+async function keepAwake() {
+  if (following && document.visibilityState === 'visible') wake = await navigator.wakeLock?.request('screen').catch(() => null);
+}
+document.addEventListener('visibilitychange', keepAwake);
+function onPosition() {
+  if (!following || !me) return;
+  const pos = [me.longitude, me.latitude], box = $('#progress');
+  if (me.accuracy < 40) {
+    if (!lastPos) lastPos = pos;
+    else if (Geo.dist(lastPos, pos) >= 8) { walked += Geo.dist(lastPos, pos); lastPos = pos; }
+  }
+  const alt = me.altitude == null ? '' : ` · altura ${Math.round(me.altitude)} m`;
+  let text, off = false;
+  if (route.length > 1) {
+    const p = Geo.progress(route, pos, lastDone);
+    off = p.off > Math.max(60, me.accuracy);
+    if (!off) lastDone = p.done;
+    text = off ? `⚠ Estás a ${km(p.off)} de la ruta${alt}` :
+      `Avance ${km(p.done)} de ${km(p.total)} (${Math.round(p.done / p.total * 100)}%)\nFaltan ${km(p.total - p.done)}${p.up == null ? '' : ` · subida ${Math.round(p.up)} m`}${alt}`;
+  } else {
+    text = `Caminado ${km(walked)}${alt}`;
+    if (spot) text += `\nAl cerro: ${km(Geo.dist(pos, [spot.lon, spot.lat]))} en línea recta`;
+  }
+  box.textContent = `${text}\nGPS ±${Math.round(me.accuracy)} m`;
+  box.classList.toggle('off', off);
+  if (off && !wasOff) navigator.vibrate?.([300, 150, 300]);
+  wasOff = off;
+  map.easeTo({ center: pos, duration: 800 });
+}
+$('#follow').onclick = () => {
+  following = !following;
+  $('#follow').classList.toggle('on', following);
+  $('#progress').hidden = !following;
+  if (!following) { wake?.release(); wake = null; return; }
+  lastDone = walked = 0; lastPos = null; wasOff = false;
+  $('#panel').hidden = true;
+  $('#progress').textContent = 'Buscando señal GPS…';
+  startGPS();
+  keepAwake();
+  if (me) { map.easeTo({ center: [me.longitude, me.latitude], zoom: 15 }); onPosition(); }
+};
