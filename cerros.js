@@ -31,7 +31,7 @@ function saveCerro(at, name) {
   name ||= nearPeak(at)?.name || prompt('Nombre para guardar este cerro:', '');
   if (!name) return;
   const old = saved.find(c => Geo.dist([c.lon, c.lat], [at.lon, at.lat]) < 100);
-  const data = { name, lat: at.lat, lon: at.lon, ele: at.ele ?? null, flags, route: route.length > 1 ? Geo.resample(route, 0, 500) : [] };
+  const data = { name, lat: at.lat, lon: at.lon, ele: at.ele ?? null, flags, route: route.length > 1 ? Geo.resample(route, 0, 500) : [], time: Date.now() };
   old ? Object.assign(old, data) : saved.push(data);
   storeSaved();
   say(`${name} quedó en «Mis cerros».`);
@@ -45,6 +45,15 @@ function openCerro(c) {
   map.flyTo({ center: [c.lon, c.lat], zoom: 13.5, pitch: 60 });
 }
 
+// Abre lo último que se guardó con «Guardar cerro» o «Actualizar».
+function openLast() {
+  const last = saved.reduce((a, c) => !a || (c.time || 0) >= (a.time || 0) ? c : a, null);
+  if (!last) return say('Aún no hay nada guardado. Toca un cerro y elige «Guardar cerro».');
+  openCerro(last);
+  if (route === last.route && route.length > 1) showStats();
+  say(last.route.length > 1 ? `Abrí ${last.name}.` : `Abrí ${last.name}. No tiene ruta guardada.`);
+}
+
 /* Pestañas del botón Rutas */
 function button(text, click) {
   const b = document.createElement('button');
@@ -54,8 +63,8 @@ function button(text, click) {
 }
 function tabs(active) {
   panel('<div id="tabs"></div><div id="tab"></div>');
-  $('#tabs').append(...[['mine', 'Mi ruta'], ['saved', 'Mis cerros'], ['exist', 'Rutas que existen']].map(([k, t]) => {
-    const b = button(t, () => ({ mine: showMine, saved: showSaved, exist: showExisting })[k]());
+  $('#tabs').append(...[['mine', 'Mi ruta'], ['saved', 'Mis cerros'], ['exist', 'Rutas que existen'], ['last', '📂 Abrir última guardada']].map(([k, t]) => {
+    const b = button(t, () => ({ mine: showMine, saved: showSaved, exist: showExisting, last: openLast })[k]());
     if (k === active) b.className = 'on';
     return b;
   }));
