@@ -59,9 +59,10 @@ const map = new maplibregl.Map({
       { id: 'grid-labels', type: 'symbol', source: 'grid-labels',
         layout: { 'text-field': ['get', 'name'], 'text-size': 11, 'text-font': ['Noto Sans Regular'] },
         paint: { 'text-halo-color': '#fff', 'text-halo-width': 1.5 } },
-      { id: 'trails', type: 'line', source: 'trails', paint: { 'line-color': '#1565c0', 'line-width': 3, 'line-dasharray': [2, 1] } },
-      { id: 'marks', type: 'line', source: 'marks', paint: { 'line-color': '#00a63e', 'line-width': 4, 'line-dasharray': [2, 1] } },
-      { id: 'route', type: 'line', source: 'route', paint: { 'line-color': '#d500f9', 'line-width': 5 } }
+      { id: 'trails', type: 'line', source: 'trails', paint: { 'line-color': '#000', 'line-width': 3, 'line-dasharray': [2, 1] } },
+      { id: 'marks', type: 'line', source: 'marks', paint: { 'line-color': '#e00000', 'line-width': 4, 'line-dasharray': [2, 1] } },
+      { id: 'route-edge', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#000', 'line-width': 10 } },
+      { id: 'route', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': '#ff0000', 'line-width': 6 } }
     ],
     terrain: { source: 'dem', exaggeration: 1.3 }
   }
@@ -196,7 +197,7 @@ async function loadTrails() {
     const ways = (await res.json()).elements;
     map.getSource('trails').setData({ type: 'FeatureCollection', features: ways.map(w => ({ type: 'Feature', properties: {},
       geometry: { type: 'LineString', coordinates: w.geometry.map(p => [p.lon, p.lat]) } })) });
-    say(ways.length ? `${ways.length} tramos de sendero (línea azul).` : 'No hay senderos registrados aquí.');
+    say(ways.length ? `${ways.length} tramos de sendero (línea negra).` : 'No hay senderos registrados aquí.');
   } catch { say('No se pudieron traer los senderos.'); }
 }
 
