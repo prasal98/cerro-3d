@@ -46,3 +46,9 @@ nav button{min-width:0}
 #keep{position:fixed;top:calc(322px + env(safe-area-inset-top));right:8px;width:64px;z-index:2;font-size:20px;padding:6px 2px}
 #keep small{display:block;font-size:10px}
 #progress button{margin-top:8px;background:#fff;color:#14211c;width:100%}
+#summit{position:fixed;top:calc(308px + env(safe-area-inset-top));left:8px;width:64px;z-index:1;font-size:20px;padding:6px 2px}
+#summit small{display:block;font-size:10px}#summit.gold{background:#c9971c;box-shadow:0 0 12px 4px #ffd54a}
+#msg{top:390px!important}
+.pennant{border-left:3px solid #0b2257;height:52px;cursor:pointer}
+.pennant img{width:40px;display:block;background:#fff;border:1px solid #0b2257}
+#body textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px}

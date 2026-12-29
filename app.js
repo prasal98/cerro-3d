@@ -142,6 +142,7 @@ function startGPS() {
     marker ||= new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'me' }) });
     marker.setLngLat([c.longitude, c.latitude]).addTo(map);
     onPosition();
+    window.checkSummit?.();
     if (first && !drawing && !moved) map.flyTo({ center: [c.longitude, c.latitude], zoom: 14 });
     if (recording && c.accuracy < 40) {
       const pt = [c.longitude, c.latitude, c.altitude ?? NaN], last = track.at(-1);
