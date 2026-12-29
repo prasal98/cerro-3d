@@ -214,6 +214,16 @@ const Geo = {
     const rest = route.slice(best.i).filter(p => Number.isFinite(p[2]));
     return { done: best.done, total: done, off: best.off, up: rest.length > 1 ? Geo.stats(rest).up : null };
   },
+  // Texto CSV para Excel en español (separado por punto y coma).
+  csv(rows) {
+    const cell = v => {
+      let t = String(v ?? '');
+      // Evita que Excel tome un dato como fórmula o convierta un teléfono en número.
+      if (/^[=+\-@]/.test(t) || /^\d{8,}$/.test(t)) t = '\t' + t;
+      return `"${t.replace(/"/g, '""')}"`;
+    };
+    return '\ufeff' + rows.map(r => r.map(cell).join(';')).join('\r\n');
+  },
   toGPX(pts, flags = []) {
     return '<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Cerro3D" xmlns="http://www.topografix.com/GPX/1/1">' +
       flags.map((f, i) => `<wpt lat="${f.lat}" lon="${f.lon}">${Number.isFinite(f.ele) ? `<ele>${f.ele.toFixed(1)}</ele>` : ''}<name>Bandera ${i + 1}</name></wpt>`).join('') +

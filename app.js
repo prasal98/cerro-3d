@@ -298,10 +298,36 @@ function planText() {
   if (members.length) lines.push('', 'Datos personales y de salud: usar solo para emergencias de esta salida y borrar después.');
   return ['FICHA DE SALIDA', ...lines, plan.vuelta ? 'Si a esa hora no he avisado, llama al 136 (Socorro Andino).' : 'Emergencia en montaña: 136 (Socorro Andino).'].join('\n');
 }
+function planFile() {
+  const when = v => v.replace(/(\d+)-(\d+)-(\d+)T/, '$3-$2-$1 ');
+  const rows = [['FICHA DE SALIDA'], ...FIELDS.filter(f => f[0] !== 'correo').map(([k, label]) => [label, when(plan[k] || '')])];
+  if (plan.punto) rows.push(['Destino en el mapa', `https://maps.google.com/?q=${plan.punto}`]);
+  rows.push([], ['N°', ...MEMBER.map(f => f[1])], ...(plan.members || []).map((m, i) => [i + 1, ...MEMBER.map(([k]) => m[k])]),
+    [], ['Datos personales y de salud: usar solo para emergencias de esta salida y borrar después.'], ['Emergencia en montaña: 136 (Socorro Andino)']);
+  const name = (plan.cerro || 'salida').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return new File([Geo.csv(rows)], `ficha-${name}.csv`, { type: 'text/csv' });
+}
+// Comparte la planilla como adjunto; si el equipo no puede, la descarga.
+function sendFile() {
+  const file = planFile();
+  if (plan.correo) navigator.clipboard?.writeText(plan.correo).catch(() => {});
+  const download = () => {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(file);
+    a.download = file.name;
+    a.click();
+    say('Planilla descargada. Adjúntala en tu correo o en WhatsApp.');
+  };
+  if (!navigator.canShare?.({ files: [file] })) return download();
+  navigator.share({ files: [file], title: 'Ficha de salida', text: 'Ficha de salida' + (plan.cerro ? ': ' + plan.cerro : '') })
+    .catch(err => { if (err.name !== 'AbortError') download(); });
+}
+
 function showPlan() {
   panel('<h3>Ficha de salida</h3>' + FIELDS.map(([k, label, type]) => `<label>${label}<br><input data-f="${k}" type="${type}"></label>`).join('') +
     (plan.punto ? `<p>Destino marcado: ${plan.punto}</p>` : '<p>Para marcar el destino, toca el mapa y elige «Usar como destino».</p>') +
-    '<h4 id="count"></h4><div id="members"></div><button data-r="member">+ Agregar integrante</button><h4>Enviar ficha</h4>' +
+    '<h4 id="count"></h4><div id="members"></div><button data-r="member">+ Agregar integrante</button><h4>Enviar planilla Excel</h4>' +
+    '<button data-r="file">📎 Enviar planilla (WhatsApp o correo)</button><p>Se abre el menú del teléfono: elige WhatsApp o tu correo. El correo del directorio queda copiado para que lo pegues.</p><h4>Enviar solo como texto</h4>' +
     '<button data-r="whatsapp">Enviar por WhatsApp</button><button data-r="mail">Enviar al directorio</button><button data-r="share">Compartir de otra forma</button>');
   document.querySelectorAll('[data-f]').forEach(i => i.value = plan[i.dataset.f] || '');
   const members = plan.members || [];
@@ -386,6 +412,7 @@ $('#body').onclick = e => {
     saveCerro(spot, plan.cerro || undefined);
     showPlan();
   }
+  if (r === 'file') sendFile();
   if (r === 'member') showMember(plan.members?.length || 0);
   if (r === 'mail') {
     if (!plan.correo) return say('Escribe arriba el correo del directorio.');
