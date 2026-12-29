@@ -359,7 +359,7 @@ function sendFile() {
 function showPlan() {
   panel('<h3>Ficha de salida</h3>' + FIELDS.map(([k, label, type]) => `<label>${label}<br><input data-f="${k}" type="${type}"></label>`).join('') +
     (plan.punto ? `<p>Destino marcado: ${plan.punto}</p>` : '<p>Para marcar el destino, toca el mapa y elige «Usar como destino».</p>') +
-    '<h4 id="count"></h4><div id="members"></div><button data-r="member">+ Agregar integrante</button><h4>Enviar planilla Excel</h4>' +
+    '<h4 id="count"></h4><div id="members"></div><button data-r="me">+ Agregarme con mis datos</button><button data-r="member">+ Agregar integrante</button><h4>Enviar planilla Excel</h4>' +
     '<button data-r="file">📎 Enviar planilla (WhatsApp o correo)</button><p>Se abre el menú del teléfono: elige WhatsApp o tu correo. El correo del directorio queda copiado para que lo pegues.</p><h4>Enviar solo como texto</h4>' +
     '<button data-r="whatsapp">Enviar por WhatsApp</button><button data-r="mail">Enviar al directorio</button><button data-r="share">Compartir de otra forma</button>');
   document.querySelectorAll('[data-f]').forEach(i => i.value = plan[i.dataset.f] || '');
@@ -371,6 +371,15 @@ function showPlan() {
     b.onclick = () => showMember(i);
     return b;
   }));
+}
+function addMe() {
+  const d = socioData();
+  if (!d.nombre) return showSocio(() => { showPlan(); addMe(); });
+  plan.members ||= [];
+  const i = plan.members.findIndex(m => (d.rut && m.rut === d.rut) || m.nombre === d.nombre);
+  i < 0 ? plan.members.push(d) : plan.members[i] = d;
+  savePlan(); showPlan();
+  say('✔ Quedaste en la ficha con tus datos.');
 }
 function showMember(i) {
   const old = plan.members?.[i];
@@ -450,6 +459,7 @@ $('#body').onclick = e => {
   }
   if (r === 'file') sendFile();
   if (r === 'member') showMember(plan.members?.length || 0);
+  if (r === 'me') addMe();
   if (r === 'mail') {
     if (!plan.correo) return say('Escribe arriba el correo del directorio.');
     location.href = `mailto:${encodeURIComponent(plan.correo).replace('%40', '@')}?subject=${encodeURIComponent('Ficha de salida: ' + (plan.cerro || 'sin destino'))}&body=${encodeURIComponent(planText().replace(/\n/g, '\r\n'))}`;
@@ -602,16 +612,65 @@ function show33() {
 $('#check').onclick = show33;
 
 /* Enviar una ubicación por WhatsApp o mensaje de texto */
-function shareButtons(lat, lon, what) {
+function shareButtons(lat, lon, what, extra = '', phone = '') {
   const where = `${lat.toFixed(5)},${lon.toFixed(5)}`;
-  const text = encodeURIComponent(`${what}: ${Geo.dms(lat, 'N', 'S')} ${Geo.dms(lon, 'E', 'O')} https://maps.google.com/?q=${where}`);
-  return `<p><a class="b" href="https://wa.me/?text=${text}">Enviar por WhatsApp</a><a class="b" href="sms:?body=${text}">Enviar por mensaje de texto</a></p>`;
+  const text = encodeURIComponent(`${what}: ${Geo.dms(lat, 'N', 'S')} ${Geo.dms(lon, 'E', 'O')} https://maps.google.com/?q=${where}${extra}`);
+  return `<p><a class="b" href="https://wa.me/${phone}?text=${text}">Enviar por WhatsApp</a><a class="b" href="sms:${phone && '+' + phone}?body=${text}">Enviar por mensaje de texto</a></p>`;
 }
-$('#send').onclick = () => {
+/* Datos del socio para emergencias: quedan en este teléfono y acompañan «Enviar ubicación» */
+function socioData() {
+  try { return JSON.parse(localStorage.emergencia || '{}'); } catch { return {}; }
+}
+function socioText() {
+  const d = socioData();
+  const lines = MEMBER.filter(([k]) => d[k]).map(([k, label]) => `${label.split(' (')[0]}: ${d[k]}`);
+  return lines.length ? `\n\nDATOS DE EMERGENCIA\n${lines.join('\n')}` : '';
+}
+function showSocio(back) {
+  const d = socioData();
+  panel('<h3>Datos del socio para emergencias</h3><p>Quedan guardados en este teléfono y se agregan al mensaje cuando envías tu ubicación.</p>' +
+    MEMBER.map(([k, label]) => `<label>${label}<br><input data-s="${k}" autocomplete="off"></label>`).join('') +
+    '<button id="ssave">Guardar mis datos</button><button id="sdel">Borrar mis datos</button>');
+  $('#panel').scrollTop = 0;
+  const inputs = [...document.querySelectorAll('[data-s]')];
+  inputs.forEach(x => x.value = d[x.dataset.s] || '');
+  $('#ssave').onclick = () => {
+    const m = Object.fromEntries(inputs.map(x => [x.dataset.s, x.value.trim()]));
+    if (!m.nombre) return say('Falta tu nombre completo.');
+    if (m.rut && !Geo.rutOk(m.rut) && !confirm('El RUT no parece válido. ¿Guardar igual?')) return;
+    localStorage.emergencia = JSON.stringify(m);
+    localStorage.socio = m.nombre;
+    navigator.storage?.persist?.().catch(() => {});
+    say('✔ Datos guardados en este teléfono.');
+    if (back) back(); else $('#panel').hidden = true;
+  };
+  $('#sdel').onclick = () => {
+    if (!confirm('¿Borrar tus datos de emergencia de este teléfono?')) return;
+    delete localStorage.emergencia;
+    showSocio(back);
+  };
+}
+$('#socio').onclick = () => showSocio();
+
+// Número para WhatsApp y SMS: solo dígitos; a un celular chileno sin código se le agrega el 56.
+function phoneNumber(value = '') {
+  const n = value.replace(/\D/g, '');
+  if (n.length === 9 && n[0] === '9') return '56' + n;
+  return n.length >= 11 ? n : '';
+}
+function showLocation() {
   if (!me) { startGPS(); return say('Buscando tu posición. Cuando aparezca, toca de nuevo.'); }
+  const data = socioText(), d = socioData(), phone = phoneNumber(d.fonoe);
+  const share = (what, extra, to) => shareButtons(me.latitude, me.longitude, what, extra, to);
+  const alert = '🚨 EMERGENCIA EN MONTAÑA. Necesito ayuda. Si no logran contactarme, llamen al 136 (Socorro Andino). Estoy en';
   panel(`<h3>Mi ubicación</h3><p>${Geo.dms(me.latitude, 'N', 'S')} ${Geo.dms(me.longitude, 'E', 'O')}<br>Precisión ±${Math.round(me.accuracy)} m</p>` +
-    shareButtons(me.latitude, me.longitude, 'Estoy aquí'));
-};
+    '<h4 style="color:#b3222a">🚨 Emergencia</h4>' + (data ? '' : '<button id="sadd">Agregar mis datos de emergencia</button>') +
+    (phone ? '<p><b id="who"></b></p>' + share(alert, data, phone) + '<p>A otra persona o grupo:</p>' : '') + share(alert, data) +
+    '<p><a class="b" href="tel:136">Llamar al 136 (Socorro Andino)</a></p><h4>📍 Solo avisar dónde estoy</h4>' + share('Estoy aquí', ''));
+  if (phone) $('#who').textContent = `A mi contacto: ${d.contacto || d.fonoe}`;
+  if (!data) $('#sadd').onclick = () => showSocio(showLocation);
+}
+$('#send').onclick = showLocation;
 loadPeaks();
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

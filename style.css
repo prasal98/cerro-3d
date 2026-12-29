@@ -52,3 +52,5 @@ nav button{min-width:0}
 .pennant img{width:40px;display:block;background:#fff;border:1px solid #0b2257}
 #body textarea{width:100%;box-sizing:border-box;font:inherit;padding:8px}
 .goal{height:66px;border-left-width:4px;filter:drop-shadow(0 0 6px #fff)}.goal img{width:52px;border-width:2px}
+#socio{position:fixed;top:calc(394px + env(safe-area-inset-top));left:8px;width:64px;z-index:1;font-size:20px;padding:6px 2px}
+#socio small{display:block;font-size:10px}#msg{top:480px!important}
