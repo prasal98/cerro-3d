@@ -19,6 +19,12 @@ async function flagRoute() {
   $('#body').insertAdjacentHTML('beforeend', '<p>Une las banderas en línea recta: no es un sendero y puede cruzar quebradas o farellones.</p>');
 }
 function setDrawing(on) {
+  if (on) {
+    // Ruta nueva: sin las banderas ni la línea anteriores (lo guardado en «Mis cerros» no cambia).
+    if (flags.length && confirm('¿Borrar las banderas anteriores para empezar una ruta nueva?')) { flags = []; saveFlags(); }
+    drawRoute([], false);
+    pauseCenter();
+  }
   drawing = on;
   $('#finish').hidden = !on;
   if (on) { $('#panel').hidden = true; say('Toca el mapa para ir poniendo banderas en orden.'); }
@@ -189,7 +195,7 @@ function onPosition() {
   box.classList.toggle('off', off);
   if (off && !wasOff) navigator.vibrate?.([300, 150, 300]);
   wasOff = off;
-  map.easeTo({ center: pos, duration: 800 });
+  if (!moved && !drawing) map.easeTo({ center: pos, duration: 800 });
 }
 $('#follow').onclick = () => {
   following = !following;
@@ -197,6 +203,7 @@ $('#follow').onclick = () => {
   $('#progress').hidden = !following;
   if (!following) { wake?.release(); wake = null; return; }
   lastDone = walked = 0; lastPos = null; wasOff = false;
+  moved = false; $('#center').hidden = true;
   $('#panel').hidden = true;
   $('#ptext').textContent = 'Buscando señal GPS…';
   startGPS();
@@ -249,3 +256,8 @@ function timeInfo() {
   return text;
 }
 setInterval(onPosition, 60000);
+$('#center').onclick = () => {
+  moved = false;
+  $('#center').hidden = true;
+  onPosition();
+};

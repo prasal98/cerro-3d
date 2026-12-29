@@ -123,6 +123,13 @@ $('#search').onsubmit = async e => {
 };
 
 /* GPS y grabación */
+// Si se movió el mapa a mano, no se vuelve solo a la posición.
+let moved = false;
+['dragstart', 'zoomstart', 'rotatestart'].forEach(ev => map.on(ev, e => { if (e.originalEvent) pauseCenter(); }));
+function pauseCenter() {
+  moved = true;
+  if ($('#follow').classList.contains('on')) $('#center').hidden = false;
+}
 let watch = null, me = null, marker, recording = false, track = [];
 try { track = JSON.parse(localStorage.track || '[]'); } catch {}
 function startGPS() {
@@ -135,7 +142,7 @@ function startGPS() {
     marker ||= new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'me' }) });
     marker.setLngLat([c.longitude, c.latitude]).addTo(map);
     onPosition();
-    if (first) map.flyTo({ center: [c.longitude, c.latitude], zoom: 14 });
+    if (first && !drawing && !moved) map.flyTo({ center: [c.longitude, c.latitude], zoom: 14 });
     if (recording && c.accuracy < 40) {
       const pt = [c.longitude, c.latitude, c.altitude ?? NaN], last = track.at(-1);
       if (!last || Geo.dist(last, pt) >= 5) {
@@ -396,6 +403,7 @@ const actions = {
       '<p class="key">Pendiente:<i style="background:#f5d232"></i>25-30°<i style="background:#f0821e"></i>30-35°<i style="background:#d72828"></i>35-45°<i style="background:#781ea0"></i>45° o más</p><p>Los colores salen de un modelo de elevación aproximado: no muestran escalones cortos, grietas ni el estado de la nieve.</p><h4>Cómo leer las curvas de nivel</h4><ul><li>Cada línea une puntos de igual altura. Las gruesas son las principales.</li><li>Líneas juntas: pendiente fuerte. Separadas: terreno suave.</li><li>Anillos cerrados uno dentro de otro: normalmente una cumbre.</li><li>Forma de V que apunta hacia arriba: quebrada. Que apunta hacia abajo: filo o lomo.</li><li>Un paso entre dos cumbres es un portezuelo.</li><li>La distancia en altura entre líneas cambia con el acercamiento.</li></ul>');
   },
   gps() {
+    moved = false;
     startGPS();
     if (me) map.flyTo({ center: [me.longitude, me.latitude], zoom: 14 });
   },
